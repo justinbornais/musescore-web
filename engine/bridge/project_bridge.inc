@@ -19,6 +19,7 @@
 #include "engraving/dom/part.h"
 #include "engraving/dom/page.h"
 #include "engraving/dom/pitchspelling.h"
+#include "engraving/dom/accidental.h"
 #include "engraving/editing/editdata.h"
 #include "engraving/editing/transpose.h"
 #include "engraving/dom/factory.h"
@@ -67,6 +68,7 @@ static QJsonObject capabilities(EngravingItem* target = nullptr) {
     const bool permitted = !event || safeEvent(event);
     for (const auto* kind : {"setPitch", "shiftPitch", "setDuration", "replaceRest", "addChordTone", "removeNote", "setHarmony", "setLyric", "insertMeasures", "deleteMeasures"}) commands[kind] = permitted ? QJsonObject{{"allowed", true}} : denied();
     if (!context->score->spanner().empty() || !context->score->excerpts().empty()) { commands["insertMeasures"] = denied(); commands["deleteMeasures"] = denied(); }
+    if(!target)for(auto* measure=context->score->firstMeasure();measure;measure=measure->nextMeasure())if(measure->ticks()!=measure->timesig()||measure->repeatStart()||measure->repeatEnd()){commands["insertMeasures"]=denied();commands["deleteMeasures"]=denied();break;}
     commands["exportMscz"] = QJsonObject{{"allowed", true}}; commands["exportMscx"] = QJsonObject{{"allowed", true}};
     return commands;
 }
@@ -75,7 +77,7 @@ static bool safeEvent(ChordRest* event) {
     if (event->isChord()) {
         auto* chord = toChord(event);
         if (chord->noteType() != NoteType::NORMAL || !chord->graceNotes().empty() || chord->tremoloTwoChord()) return false;
-        for (auto* note : chord->notes()) if (note->tieFor() || note->tieBack() || !note->spannerFor().empty() || !note->spannerBack().empty()) return false;
+        for (auto* note : chord->notes()) if (note->tuning()!=0.0 || Accidental::isMicrotonal(note->accidentalType()) || note->tieFor() || note->tieBack() || !note->spannerFor().empty() || !note->spannerBack().empty()) return false;
     }
     return true;
 }
