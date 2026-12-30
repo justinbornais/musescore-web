@@ -20,26 +20,35 @@ describe('native process invocation', () => {
     const destination = join(scratch, 'export with spaces.mscx');
     const args = exportArguments(source, destination);
     const result = await runProcess(process.execPath, [
-      '-e', 'require("node:fs").writeFileSync(process.argv[1], JSON.stringify(process.argv.slice(2)))',
-      log, ...args,
+      '-e',
+      'require("node:fs").writeFileSync(process.argv[1], JSON.stringify(process.argv.slice(2)))',
+      log,
+      ...args,
     ]);
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(await readFile(log, 'utf8'))).toEqual(['-o', destination, source]);
   });
 
   it('reports nonzero exit and output counts without returning score text', async () => {
-    const result = await runProcess(process.execPath, ['-e', 'console.error("private"); process.exit(7)']);
+    const result = await runProcess(process.execPath, [
+      '-e',
+      'console.error("private"); process.exit(7)',
+    ]);
     expect(result.exitCode).toBe(7);
     expect(result.stderrBytes).toBeGreaterThan(0);
     expect(JSON.stringify(result)).not.toContain('private');
   });
 
   it('terminates a hung native process', async () => {
-    const result = await runProcess(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { timeout: 200 });
+    const result = await runProcess(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      timeout: 200,
+    });
     expect(result.killed).toBe(true);
   });
 
   it('rejects a missing executable', async () => {
-    await expect(runProcess(join(tmpdir(), 'nonexistent-musescore-web-executable'), [])).rejects.toThrow('ENOENT');
+    await expect(
+      runProcess(join(tmpdir(), 'nonexistent-musescore-web-executable'), []),
+    ).rejects.toThrow('ENOENT');
   });
 });

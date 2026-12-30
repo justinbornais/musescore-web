@@ -1,13 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { isEngineRequest, reduceRational } from '../src/domain/contracts';
+import { isEngineRequest, reduceRational, validMethodParams } from '../src/domain/contracts';
 
 describe('engine protocol validation', () => {
   it('accepts a valid typed envelope with revision zero', () => {
-    expect(isEngineRequest({ protocol: 1, requestId: 'r1', sessionId: 's1', expectedRevision: 0, method: 'snapshot', params: {} })).toBe(true);
+    expect(
+      isEngineRequest({
+        protocol: 1,
+        requestId: 'client_1:1',
+        sessionId: 's1',
+        expectedRevision: 0,
+        method: 'snapshot',
+        params: {},
+      }),
+    ).toBe(true);
   });
 
   it('rejects an unknown protocol, method, field, or unsafe revision', () => {
-    const base = { protocol: 1, requestId: 'r1', sessionId: 's1', method: 'snapshot', params: {} };
+    const base = {
+      protocol: 1,
+      requestId: 'client_1:1',
+      sessionId: 's1',
+      method: 'snapshot',
+      params: {},
+    };
     expect(isEngineRequest({ ...base, protocol: 2 })).toBe(false);
     expect(isEngineRequest({ ...base, method: 'runNativeCode' })).toBe(false);
     expect(isEngineRequest({ ...base, surprise: true })).toBe(false);
@@ -16,9 +31,74 @@ describe('engine protocol validation', () => {
   });
 
   it('reduces exact rational values and rejects invalid or unsafe inputs', () => {
-    expect(reduceRational({ numerator: 12, denominator: 16 })).toEqual({ numerator: 3, denominator: 4 });
-    expect(reduceRational({ numerator: 0, denominator: 5 })).toEqual({ numerator: 0, denominator: 1 });
+    expect(reduceRational({ numerator: 12, denominator: 16 })).toEqual({
+      numerator: 3,
+      denominator: 4,
+    });
+    expect(reduceRational({ numerator: 0, denominator: 5 })).toEqual({
+      numerator: 0,
+      denominator: 1,
+    });
     expect(() => reduceRational({ numerator: 1, denominator: 0 })).toThrow(RangeError);
-    expect(() => reduceRational({ numerator: Number.MAX_SAFE_INTEGER + 1, denominator: 2 })).toThrow(RangeError);
+    expect(() =>
+      reduceRational({ numerator: Number.MAX_SAFE_INTEGER + 1, denominator: 2 }),
+    ).toThrow(RangeError);
+  });
+
+  it('requires revision tokens on edits, history changes, and exports', () => {
+    const base = { protocol: 1, requestId: 'client_1:1', sessionId: 's1' };
+    for (const method of ['execute', 'undo', 'redo', 'export'] as const) {
+      expect(
+        isEngineRequest({
+          ...base,
+          method,
+          params:
+            method === 'execute'
+              ? { command: { kind: 'removeNote', noteId: 'n1' } }
+              : method === 'export'
+                ? { format: 'mscz' }
+                : {},
+        }),
+      ).toBe(false);
+      expect(
+        isEngineRequest({
+          ...base,
+          expectedRevision: 0,
+          method,
+          params:
+            method === 'execute'
+              ? { command: { kind: 'removeNote', noteId: 'n1' } }
+              : method === 'export'
+                ? { format: 'mscz' }
+                : {},
+        }),
+      ).toBe(true);
+    }
+  });
+
+  it('validates exact method payload shapes and rejects coercible values', () => {
+    expect(
+      validMethodParams('open', { name: 'score.mscx', format: 'mscx', bytes: new ArrayBuffer(0) }),
+    ).toBe(true);
+    expect(
+      validMethodParams('open', { name: 'score.mscx', format: 'mscx', bytes: new Uint8Array() }),
+    ).toBe(false);
+    expect(
+      validMethodParams('execute', {
+        command: { kind: 'setPitch', noteId: 'n1', step: 'C', alter: 0, octave: 4 },
+      }),
+    ).toBe(true);
+    expect(
+      validMethodParams('execute', {
+        command: { kind: 'setPitch', noteId: 'n1', step: 'C', alter: '0', octave: 4 },
+      }),
+    ).toBe(false);
+    expect(
+      validMethodParams('execute', {
+        command: { kind: 'setPitch', noteId: 'n1', step: 'C', alter: 0, octave: 4, extra: true },
+      }),
+    ).toBe(false);
+    expect(validMethodParams('hitTest', { page: 0, x: 1.5, y: 2, layoutRevision: 4 })).toBe(true);
+    expect(validMethodParams('hitTest', { page: -1, x: 1.5, y: 2, layoutRevision: 4 })).toBe(false);
   });
 });

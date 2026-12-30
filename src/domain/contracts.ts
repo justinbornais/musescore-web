@@ -34,20 +34,60 @@ export interface AppError {
 }
 
 export type Command =
-  | { kind: 'setPitch'; noteId: string; step: 'A'|'B'|'C'|'D'|'E'|'F'|'G'; alter: -2|-1|0|1|2; octave: number }
-  | { kind: 'shiftPitch'; noteId: string; semitones: -12|-1|1|12 }
-  | { kind: 'setDuration'; eventId: string; denominator: 1|2|4|8|16|32|64; dots: 0|1|2 }
-  | { kind: 'replaceRest'; restId: string; step: 'A'|'B'|'C'|'D'|'E'|'F'|'G'; alter: -2|-1|0|1|2; octave: number }
-  | { kind: 'addChordTone'; chordId: string; step: 'A'|'B'|'C'|'D'|'E'|'F'|'G'; alter: -2|-1|0|1|2; octave: number }
+  | {
+      kind: 'setPitch';
+      noteId: string;
+      step: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
+      alter: -2 | -1 | 0 | 1 | 2;
+      octave: number;
+    }
+  | { kind: 'shiftPitch'; noteId: string; semitones: -12 | -1 | 1 | 12 }
+  | {
+      kind: 'setDuration';
+      eventId: string;
+      denominator: 1 | 2 | 4 | 8 | 16 | 32 | 64;
+      dots: 0 | 1 | 2;
+    }
+  | {
+      kind: 'replaceRest';
+      restId: string;
+      step: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
+      alter: -2 | -1 | 0 | 1 | 2;
+      octave: number;
+    }
+  | {
+      kind: 'addChordTone';
+      chordId: string;
+      step: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
+      alter: -2 | -1 | 0 | 1 | 2;
+      octave: number;
+    }
   | { kind: 'removeNote'; noteId: string }
   | { kind: 'setHarmony'; anchorId: string; text: string }
-  | { kind: 'setLyric'; chordId: string; verse: number; text: string; syllabic: 'single'|'begin'|'middle'|'end' }
-  | { kind: 'insertMeasures'; beforeMeasureId: string|null; count: number }
+  | {
+      kind: 'setLyric';
+      chordId: string;
+      verse: number;
+      text: string;
+      syllabic: 'single' | 'begin' | 'middle' | 'end';
+    }
+  | { kind: 'insertMeasures'; beforeMeasureId: string | null; count: number }
   | { kind: 'deleteMeasures'; firstMeasureId: string; lastMeasureId: string };
 
 export type Method =
-  | 'initialize' | 'open' | 'snapshot' | 'queryMeasure' | 'hitTest' | 'select'
-  | 'execute' | 'undo' | 'redo' | 'layout' | 'renderPage' | 'export' | 'close';
+  | 'initialize'
+  | 'open'
+  | 'snapshot'
+  | 'queryMeasure'
+  | 'hitTest'
+  | 'select'
+  | 'execute'
+  | 'undo'
+  | 'redo'
+  | 'layout'
+  | 'renderPage'
+  | 'export'
+  | 'close';
 
 export interface EngineRequest {
   protocol: 1;
@@ -59,8 +99,22 @@ export interface EngineRequest {
 }
 
 export type EngineResponse =
-  | { protocol: 1; requestId: string; sessionId: string; ok: true; revision: number; result: unknown }
-  | { protocol: 1; requestId: string; sessionId: string; ok: false; revision: number; error: AppError };
+  | {
+      protocol: 1;
+      requestId: string;
+      sessionId: string;
+      ok: true;
+      revision: number;
+      result: unknown;
+    }
+  | {
+      protocol: 1;
+      requestId: string;
+      sessionId: string;
+      ok: false;
+      revision: number;
+      error: AppError;
+    };
 
 export interface Rational {
   numerator: number;
@@ -69,7 +123,14 @@ export interface Rational {
 
 export type DocumentState =
   | { status: 'idle' }
-  | { status: 'ready'; sessionId: string; filename: string; revision: number; contentToken: string; cleanToken: string }
+  | {
+      status: 'ready';
+      sessionId: string;
+      filename: string;
+      revision: number;
+      contentToken: string;
+      cleanToken: CleanToken;
+    }
   | { status: 'crashed'; filename: string; recoveryAvailable: boolean };
 
 export type OperationState =
@@ -94,23 +155,219 @@ export const INPUT_LIMITS = {
 } as const;
 
 export function reduceRational(value: Rational): Rational {
-  if (!Number.isSafeInteger(value.numerator) || !Number.isSafeInteger(value.denominator) || value.denominator <= 0) {
+  if (
+    !Number.isSafeInteger(value.numerator) ||
+    !Number.isSafeInteger(value.denominator) ||
+    value.denominator <= 0
+  ) {
     throw new RangeError('Invalid rational value');
   }
-  const gcd = (a: number, b: number): number => b === 0 ? Math.abs(a) : gcd(b, a % b);
+  const gcd = (a: number, b: number): number => (b === 0 ? Math.abs(a) : gcd(b, a % b));
   const divisor = gcd(value.numerator, value.denominator) || 1;
   return { numerator: value.numerator / divisor, denominator: value.denominator / divisor };
+}
+
+export type CleanToken = string | null;
+
+function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function exactKeys(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
+  return (
+    record(value) &&
+    Object.keys(value).length === keys.length &&
+    keys.every((key) => Object.hasOwn(value, key))
+  );
+}
+
+function id(value: unknown): value is string {
+  return typeof value === 'string' && /^[\x21-\x7e]{1,128}$/.test(value);
+}
+
+function requestIdentifier(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  const match = /^([A-Za-z0-9_-]{1,64}):([1-9][0-9]{0,15})$/.exec(value);
+  return match !== null && Number.isSafeInteger(Number(match[2]));
+}
+
+function integer(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
+}
+
+function pitch(value: Record<string, unknown>): boolean {
+  return (
+    typeof value.step === 'string' &&
+    ['A', 'B', 'C', 'D', 'E', 'F', 'G'].includes(value.step) &&
+    typeof value.alter === 'number' &&
+    [-2, -1, 0, 1, 2].includes(value.alter) &&
+    integer(value.octave, -1, 9)
+  );
+}
+
+function validCommand(value: unknown): value is Command {
+  if (!record(value) || typeof value.kind !== 'string') return false;
+  switch (value.kind) {
+    case 'setPitch':
+      return (
+        exactKeys(value, ['kind', 'noteId', 'step', 'alter', 'octave']) &&
+        id(value.noteId) &&
+        pitch(value)
+      );
+    case 'replaceRest':
+      return (
+        exactKeys(value, ['kind', 'restId', 'step', 'alter', 'octave']) &&
+        id(value.restId) &&
+        pitch(value)
+      );
+    case 'addChordTone':
+      return (
+        exactKeys(value, ['kind', 'chordId', 'step', 'alter', 'octave']) &&
+        id(value.chordId) &&
+        pitch(value)
+      );
+    case 'shiftPitch':
+      return (
+        exactKeys(value, ['kind', 'noteId', 'semitones']) &&
+        id(value.noteId) &&
+        typeof value.semitones === 'number' &&
+        [-12, -1, 1, 12].includes(value.semitones)
+      );
+    case 'setDuration':
+      return (
+        exactKeys(value, ['kind', 'eventId', 'denominator', 'dots']) &&
+        id(value.eventId) &&
+        typeof value.denominator === 'number' &&
+        [1, 2, 4, 8, 16, 32, 64].includes(value.denominator) &&
+        integer(value.dots, 0, 2)
+      );
+    case 'removeNote':
+      return exactKeys(value, ['kind', 'noteId']) && id(value.noteId);
+    case 'setHarmony':
+      return (
+        exactKeys(value, ['kind', 'anchorId', 'text']) &&
+        id(value.anchorId) &&
+        typeof value.text === 'string' &&
+        [...value.text].length <= 256 &&
+        // eslint-disable-next-line no-control-regex -- user-entered notation text must reject control characters.
+        !/[\u0000-\u001f\u007f-\u009f]/u.test(value.text)
+      );
+    case 'setLyric':
+      return (
+        exactKeys(value, ['kind', 'chordId', 'verse', 'text', 'syllabic']) &&
+        id(value.chordId) &&
+        integer(value.verse, 1, 8) &&
+        typeof value.text === 'string' &&
+        [...value.text].length <= 1024 &&
+        // eslint-disable-next-line no-control-regex -- preserve ordinary whitespace while rejecting XML controls.
+        !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(value.text) &&
+        typeof value.syllabic === 'string' &&
+        ['single', 'begin', 'middle', 'end'].includes(value.syllabic)
+      );
+    case 'insertMeasures':
+      return (
+        exactKeys(value, ['kind', 'beforeMeasureId', 'count']) &&
+        (value.beforeMeasureId === null || id(value.beforeMeasureId)) &&
+        integer(value.count, 1, 32)
+      );
+    case 'deleteMeasures':
+      return (
+        exactKeys(value, ['kind', 'firstMeasureId', 'lastMeasureId']) &&
+        id(value.firstMeasureId) &&
+        id(value.lastMeasureId)
+      );
+    default:
+      return false;
+  }
+}
+
+export function validMethodParams(method: Method, params: unknown): boolean {
+  switch (method) {
+    case 'initialize':
+    case 'snapshot':
+    case 'undo':
+    case 'redo':
+    case 'layout':
+    case 'close':
+      return exactKeys(params, []);
+    case 'open':
+      return (
+        exactKeys(params, ['name', 'format', 'bytes']) &&
+        typeof params.name === 'string' &&
+        params.name.length > 0 &&
+        params.name.length <= 240 &&
+        (params.format === 'mscx' || params.format === 'mscz') &&
+        params.bytes instanceof ArrayBuffer
+      );
+    case 'queryMeasure':
+      return exactKeys(params, ['measureId']) && id(params.measureId);
+    case 'hitTest':
+      return (
+        exactKeys(params, ['page', 'x', 'y', 'layoutRevision']) &&
+        integer(params.page, 0, 1999) &&
+        typeof params.x === 'number' &&
+        Number.isFinite(params.x) &&
+        typeof params.y === 'number' &&
+        Number.isFinite(params.y) &&
+        integer(params.layoutRevision, 0, Number.MAX_SAFE_INTEGER)
+      );
+    case 'select':
+      return exactKeys(params, ['id']) && (params.id === null || id(params.id));
+    case 'execute':
+      return exactKeys(params, ['command']) && validCommand(params.command);
+    case 'renderPage':
+      return (
+        exactKeys(params, ['page', 'layoutRevision']) &&
+        integer(params.page, 0, 1999) &&
+        integer(params.layoutRevision, 0, Number.MAX_SAFE_INTEGER)
+      );
+    case 'export':
+      return (
+        exactKeys(params, ['format']) && (params.format === 'mscz' || params.format === 'mscx')
+      );
+    default:
+      return false;
+  }
 }
 
 export function isEngineRequest(value: unknown): value is EngineRequest {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const request = value as Record<string, unknown>;
-  const keys = new Set(['protocol','requestId','sessionId','expectedRevision','method','params']);
+  const keys = new Set([
+    'protocol',
+    'requestId',
+    'sessionId',
+    'expectedRevision',
+    'method',
+    'params',
+  ]);
   if (Object.keys(request).some((key) => !keys.has(key))) return false;
-  return request.protocol === 1 && typeof request.requestId === 'string' && request.requestId.length > 0
-    && typeof request.sessionId === 'string' && request.sessionId.length > 0
-    && (request.expectedRevision === undefined || (Number.isSafeInteger(request.expectedRevision) && (request.expectedRevision as number) >= 0))
-    && typeof request.method === 'string'
-    && ['initialize','open','snapshot','queryMeasure','hitTest','select','execute','undo','redo','layout','renderPage','export','close'].includes(request.method)
-    && Object.hasOwn(request, 'params');
+  if (typeof request.method !== 'string') return false;
+  const revisionRequired = ['execute', 'undo', 'redo', 'export'].includes(request.method);
+  const knownMethods: Method[] = [
+    'initialize',
+    'open',
+    'snapshot',
+    'queryMeasure',
+    'hitTest',
+    'select',
+    'execute',
+    'undo',
+    'redo',
+    'layout',
+    'renderPage',
+    'export',
+    'close',
+  ];
+  return (
+    request.protocol === 1 &&
+    requestIdentifier(request.requestId) &&
+    id(request.sessionId) &&
+    (request.expectedRevision === undefined ||
+      integer(request.expectedRevision, 0, Number.MAX_SAFE_INTEGER)) &&
+    (!revisionRequired || integer(request.expectedRevision, 0, Number.MAX_SAFE_INTEGER)) &&
+    knownMethods.includes(request.method as Method) &&
+    Object.hasOwn(request, 'params') &&
+    validMethodParams(request.method as Method, request.params)
+  );
 }
