@@ -33,6 +33,23 @@ foreach ($patch in $compatibilityPatches) {
 }
 [IO.File]::WriteAllText($webCmake, $webCmakeText)
 $bridgeSource = Join-Path $projectRoot 'engine\bridge\project_bridge.inc'
+$undoHeader = Join-Path $projectRoot 'engine\.upstream\src\engraving\editing\undo.h'
+$undoText = [IO.File]::ReadAllText($undoHeader)
+$undoMarker = '    void cleanRedoStack() { remove(m_currentIndex); }'
+$boundedHistory = @'
+
+    // Browser port: release only an applied oldest macro, retaining current graph ownership.
+    bool discardOldestApplied() {
+        if (m_currentIndex == 0 || m_activeCommand || m_macroList.empty()) return false;
+        auto* oldest = m_macroList.front(); oldest->cleanup(true); delete oldest;
+        m_macroList.erase(m_macroList.begin()); m_stateList.erase(m_stateList.begin());
+        --m_currentIndex; return true;
+    }
+'@
+if (-not $undoText.Contains('bool discardOldestApplied()')) {
+    if (-not $undoText.Contains($undoMarker)) { throw 'Pinned native undo-stack layout changed.' }
+    [IO.File]::WriteAllText($undoHeader, $undoText.Replace($undoMarker, $undoMarker + $boundedHistory))
+}
 if (Test-Path -LiteralPath $bridgeSource) {
     Copy-Item -LiteralPath $bridgeSource -Destination (Join-Path $source 'musescore_web_bridge.inc') -Force
     $main = Join-Path $source 'main.cpp'
@@ -56,6 +73,10 @@ endif()
 '@
 $currentCmake = [IO.File]::ReadAllText($webCmake)
 if (-not $currentCmake.Contains('if(MUSE_WEB_FAST_LINK)')) { [IO.File]::WriteAllText($webCmake, $currentCmake + $fastLinkCmake) }
+$currentCmake = [IO.File]::ReadAllText($webCmake)
+if (-not $currentCmake.Contains('-sMAXIMUM_MEMORY=536870912')) {
+    [IO.File]::WriteAllText($webCmake, $currentCmake + "`nset_property(TARGET webmscore APPEND_STRING PROPERTY LINK_FLAGS `" -sMAXIMUM_MEMORY=536870912`")`n")
+}
 $platformCmake = Join-Path $projectRoot 'engine\.upstream\buildscripts\cmake\GetPlatformInfo.cmake'
 $platformText = [IO.File]::ReadAllText($platformCmake)
 $oldEmscriptenCheck = 'if(${CMAKE_CXX_COMPILER} MATCHES "/em\\+\\+(-[a-zA-Z0-9.])?$")'

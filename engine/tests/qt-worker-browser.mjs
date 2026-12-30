@@ -150,7 +150,7 @@ try {
       expression: `(async () => { const results = []; for (let i=0; i<3; i++) {
       results.push(await new Promise((resolve, reject) => {
         const worker = new Worker('/worker.mjs', { type: 'module' });
-        ${engineMode ? `fetch('/fixture').then(response => { if (!response.ok) throw new Error('missing fixture'); return response.arrayBuffer(); }).then(bytes => worker.postMessage({bytes,format:${JSON.stringify(path.extname(process.env.MUSESCORE_SMOKE_SCORE ?? '').slice(1))},commands:${commandMode}}, [bytes])).catch(reject);` : ''}
+        ${engineMode ? `fetch('/fixture').then(response => { if (!response.ok) throw new Error('missing fixture'); return response.arrayBuffer(); }).then(bytes => worker.postMessage({bytes,format:${JSON.stringify(path.extname(process.env.MUSESCORE_SMOKE_SCORE ?? '').slice(1))},commands:${commandMode},history:${process.argv.includes('--history')}}, [bytes])).catch(reject);` : ''}
         const timer = setTimeout(() => { worker.terminate(); reject(new Error('probe timeout')); }, 10000);
         worker.onmessage = event => { clearTimeout(timer); worker.terminate(); resolve(event.data); };
         worker.onerror = () => { clearTimeout(timer); worker.terminate(); reject(new Error('worker failed')); };
@@ -170,6 +170,7 @@ try {
       assert.ok(report.notes > 0);
       assert.equal(report.pages, 1);
       if (commandMode) assert.equal(report.tested.length, 10);
+      if (process.argv.includes('--history')) assert.equal(report.historyBounded, true);
     } else assert.deepEqual(report, { noDom: true, before: 100, after: 100 });
   }
   console.log(

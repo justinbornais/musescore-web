@@ -72,6 +72,7 @@ onmessage = async ({ data }) => {
     }
     const layout = dispatch('layout', {});
     const tested = [];
+    let historyBounded = false;
     if (data.commands) {
       const first = () => {
         const snapshot = dispatch('snapshot', {});
@@ -95,6 +96,7 @@ onmessage = async ({ data }) => {
         const redo = dispatch('redo', {});
         if (redo.contentToken !== editedToken || !verify(first(), dispatch('snapshot', {})))
           throw new Error('Redo failed');
+        const styles = decode(module._mw_styleAudit(opened.handle));
         stage = `${kind}:export`;
         const exportRequest = new TextEncoder().encode(
           JSON.stringify({
@@ -120,6 +122,20 @@ onmessage = async ({ data }) => {
         decode(module._mw_close(opened.handle));
         opened = open(exported.buffer, 'mscz');
         revision = 0;
+        const afterStyles = decode(module._mw_styleAudit(opened.handle));
+        const differences = Object.keys(styles).filter(
+          (key) => JSON.stringify(styles[key]) !== JSON.stringify(afterStyles[key]),
+        );
+        if (differences.length)
+          throw new Error(
+            JSON.stringify(
+              differences.map((key) => ({
+                styleIndex: key,
+                before: styles[key].value,
+                after: afterStyles[key].value,
+              })),
+            ),
+          );
         if (!verify(first(), dispatch('snapshot', {})))
           throw new Error('Native export/reopen changed the edit');
         decode(module._mw_close(opened.handle));
@@ -190,6 +206,29 @@ onmessage = async ({ data }) => {
         (_, s) => s.score.measureIds.length === 1,
       );
     }
+    if (data.history) {
+      for (let index = 0; index < 105; index++) {
+        const state = dispatch('snapshot', {}),
+          detail = dispatch('queryMeasure', { measureId: state.score.measureIds[0] });
+        dispatch('execute', {
+          command: {
+            kind: 'shiftPitch',
+            noteId: detail.events[0].notes[0].id,
+            semitones: index % 2 === 0 ? 1 : -1,
+          },
+        });
+      }
+      for (let index = 0; index < 100; index++) dispatch('undo', {});
+      if (dispatch('snapshot', {}).canUndo) throw new Error('Native history cap failed');
+      let rejected = false;
+      try {
+        dispatch('undo', {});
+      } catch {
+        rejected = true;
+      }
+      if (!rejected) throw new Error('Evicted history remained reachable');
+      historyBounded = true;
+    }
     decode(module._mw_close(opened.handle));
     postMessage({
       noDom: typeof window === 'undefined' && typeof document === 'undefined',
@@ -199,6 +238,7 @@ onmessage = async ({ data }) => {
       notes,
       pages: layout.pages.length,
       tested,
+      historyBounded,
     });
   } catch (error) {
     postMessage({

@@ -3,8 +3,11 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <QDataStream>
+#include <QCryptographicHash>
 #include <set>
 #include <cctype>
+#include <malloc.h>
 #include "engraving/dom/measure.h"
 #include "engraving/dom/segment.h"
 #include "engraving/dom/chord.h"
@@ -35,6 +38,7 @@ struct Context {
     QString selected;
     std::vector<QString> tokens { "initial" };
     uint32_t nextToken = 0;
+    size_t baselineBytes = 0;
     std::map<QString, EngravingItem*> ids;
     std::map<EngravingItem*, QString> reverse;
 };
@@ -54,12 +58,16 @@ static QString id(EngravingItem* item) {
     return value;
 }
 static QJsonObject denied() {
-    return {{"allowed", false}, {"reasonCode", "NATIVE_COMMAND_NOT_QUALIFIED"}, {"explanation", "This native edit has not been qualified yet."}};
+    return {{"allowed", false}, {"reasonCode", "UNSUPPORTED_NOTATION"}, {"explanation", "This edit is restricted to preserve complex notation, linked parts or score structure."}};
 }
-static QJsonObject capabilities() {
+static bool safeEvent(ChordRest* event);
+static QJsonObject capabilities(EngravingItem* target = nullptr) {
     QJsonObject commands;
-    for (const auto* kind : {"setPitch", "shiftPitch", "setDuration", "replaceRest", "addChordTone", "removeNote", "setHarmony", "setLyric", "insertMeasures", "deleteMeasures"}) commands[kind] = denied();
-    commands["exportMscz"] = denied(); commands["exportMscx"] = denied();
+    auto* event = target && target->isNote() ? toNote(target)->chord() : target && target->isChordRest() ? toChordRest(target) : nullptr;
+    const bool permitted = !event || safeEvent(event);
+    for (const auto* kind : {"setPitch", "shiftPitch", "setDuration", "replaceRest", "addChordTone", "removeNote", "setHarmony", "setLyric", "insertMeasures", "deleteMeasures"}) commands[kind] = permitted ? QJsonObject{{"allowed", true}} : denied();
+    if (!context->score->spanner().empty() || !context->score->excerpts().empty()) { commands["insertMeasures"] = denied(); commands["deleteMeasures"] = denied(); }
+    commands["exportMscz"] = QJsonObject{{"allowed", true}}; commands["exportMscx"] = QJsonObject{{"allowed", true}};
     return commands;
 }
 static bool safeEvent(ChordRest* event) {
@@ -83,6 +91,27 @@ static bool validText(const QJsonValue& value, int maximum, bool multiline) {
 static bool integer(const QJsonValue& value, int minimum, int maximum) {
     return value.isDouble() && value.toDouble() >= minimum && value.toDouble() <= maximum && value.toDouble() == value.toInt();
 }
+static bool invariants() {
+    if (!context || context->score->nstaves() == 0 || context->score->nstaves() > 32 || context->score->nmeasures() == 0 || context->score->nmeasures() > 2000) return false;
+    for (auto* measure = context->score->firstMeasure(); measure; measure = measure->nextMeasure()) {
+        std::vector<Fraction> ends(context->score->nstaves() * 4, measure->tick());
+        for (auto* segment = measure->first(); segment; segment = segment->next()) {
+            if (segment->segmentType() != SegmentType::ChordRest) continue;
+            for (size_t track = 0; track < ends.size(); ++track) {
+                auto* item = segment->element(track);
+                if (!item || !item->isChordRest()) continue;
+                auto* event = toChordRest(item);
+                if (event->actualTicks() <= Fraction(0, 1) || event->tick() < ends[track] || event->endTick() > measure->endTick()) return false;
+                ends[track] = event->endTick();
+                if (item->isChord()) {
+                    if (toChord(item)->notes().empty()) return false;
+                    for (auto* note : toChord(item)->notes()) if (note->pitch() < 0 || note->pitch() > 127 || note->tpc1() < TPC_MIN || note->tpc1() > TPC_MAX || note->tpc2() < TPC_MIN || note->tpc2() > TPC_MAX) return false;
+                }
+            }
+        }
+    }
+    return true;
+}
 static QJsonObject scoreSummary();
 static void invalidate() {
     context->ids.clear(); context->reverse.clear(); context->selected.clear();
@@ -93,8 +122,40 @@ static QJsonObject changed(bool didChange) {
       {"selection", QJsonValue::Null}, {"canUndo", context->score->undoStack()->canUndo()},
       {"canRedo", context->score->undoStack()->canRedo()}, {"capabilities", capabilities()}};
 }
+static QVariant canonicalStyleValue(const QVariant& value) {
+    // MuseScore's native XML writer emits six significant decimal digits.
+    // Compare at that wire precision; pitches and musical fractions remain exact.
+    auto real=[](double number){return QString::number(number,'g',6);};
+    if(value.metaType().id()==QMetaType::Double||value.metaType().id()==QMetaType::Float)return QString("real:")+real(value.toDouble());
+    if(value.metaType().id()==QMetaType::QPointF){const auto point=value.toPointF();return QString("point:")+real(point.x())+","+real(point.y());}
+    if(value.metaType().id()==QMetaType::QSizeF){const auto size=value.toSizeF();return QString("size:")+real(size.width())+","+real(size.height());}
+    return value;
+}
+static QString styleSignature(Score* score) {
+    QByteArray bytes; QDataStream stream(&bytes, QIODevice::WriteOnly);
+    for (int index = 0; index < int(Sid::STYLES); ++index) stream << canonicalStyleValue(score->style().styleV(Sid(index)).toQVariant());
+    return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
+}
+static QString musicalSignature(Score* score) {
+    QByteArray bytes; QDataStream stream(&bytes,QIODevice::WriteOnly); stream << styleSignature(score);
+    for(auto* measure=score->firstMeasure();measure;measure=measure->nextMeasure()) {
+        stream << qint64(measure->ticks().numerator()) << qint64(measure->ticks().denominator()) << qint64(measure->timesig().numerator()) << qint64(measure->timesig().denominator());
+        for(auto* segment=measure->first();segment;segment=segment->next()) {
+            if(segment->segmentType()!=SegmentType::ChordRest) continue;
+            for(size_t track=0;track<score->nstaves()*4;++track) {
+                auto* item=segment->element(track);if(!item||!item->isChordRest())continue;auto* event=toChordRest(item);
+                stream << quint32(track) << qint64(segment->tick().numerator()) << qint64(segment->tick().denominator()) << qint64(event->actualTicks().numerator()) << qint64(event->actualTicks().denominator()) << item->isChord();
+                if(item->isChord())for(auto* note:toChord(item)->notes())stream << note->pitch() << note->tpc1() << note->tpc2() << bool(note->tieFor()) << bool(note->tieBack());
+                for(auto* lyric:event->lyrics())stream << lyric->verse() << lyric->plainText().toQString() << int(lyric->syllabic()) << qint64(lyric->ticks().numerator()) << qint64(lyric->ticks().denominator());
+                for(auto* annotation:segment->annotations())if(annotation->isHarmony()&&annotation->track()==track)stream << toHarmony(annotation)->plainText().toQString();
+            }
+        }
+    }
+    return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
+}
 static QJsonObject scoreSummary() {
-    QJsonArray measures, staves, parts;
+    QJsonArray measures, staves, parts, linked;
+    for(auto* excerpt:context->score->excerpts())linked.append(musicalSignature(excerpt->excerptScore()));
     for (auto* measure = context->score->firstMeasure(); measure; measure = measure->nextMeasure()) measures.append(id(measure));
     int index = 0;
     for (auto* part : context->score->parts()) {
@@ -109,7 +170,7 @@ static QJsonObject scoreSummary() {
         }
         parts.append(QJsonObject{{"id", QString("part:%1").arg(parts.size())}, {"name", part->partName().toQString()}, {"staffIds", staffIds}});
     }
-    return {{"title", context->name}, {"parts", parts}, {"staves", staves}, {"measureIds", measures}};
+    return {{"title", context->name}, {"parts", parts}, {"staves", staves}, {"measureIds", measures}, {"styleSignature",styleSignature(context->score)}, {"linkedPartSignatures",linked}};
 }
 static QJsonObject snapshot() {
     return {{"score", scoreSummary()}, {"selection", QJsonValue::Null}, {"canUndo", context->score->undoStack()->canUndo()},
@@ -117,7 +178,7 @@ static QJsonObject snapshot() {
 }
 static QJsonObject bounds(EngravingItem* item) {
     const auto rectangle = item->pageBoundingRect();
-    auto* page = item->findAncestor(ElementType::PAGE);
+    auto* page = item->isPage() ? item : item->findAncestor(ElementType::PAGE);
     int pageIndex = -1;
     for (size_t index = 0; index < context->score->pages().size(); ++index) if (context->score->pages()[index] == page) pageIndex = int(index);
     return {{"page", pageIndex}, {"x", rectangle.x()}, {"y", rectangle.y()}, {"width", rectangle.width()}, {"height", rectangle.height()}};
@@ -128,7 +189,7 @@ static QJsonObject noteView(Note* note) {
     return {{"id", id(note)}, {"soundingMidi", note->pitch()},
         {"writtenPitch", QJsonObject{{"step", QString("CDEFGAB").mid(tpc2step(note->tpc2()), 1)},
           {"alter", tpc2alterByKey(note->tpc2(), Key::C)}, {"octave", (written - tpc2alterByKey(note->tpc2(), Key::C)) / 12 - 1}}},
-        {"bounds", bounds(note)}, {"capabilities", capabilities()}};
+        {"bounds", bounds(note)}, {"capabilities", capabilities(note)}};
 }
 static QJsonObject measureView(Measure* measure) {
     QJsonArray events;
@@ -149,10 +210,10 @@ static QJsonObject measureView(Measure* measure) {
             events.append(QJsonObject{{"id", id(event)}, {"measureId", id(measure)}, {"staffId", QString("staff:%1").arg(track / 4)},
                 {"voice", int(track % 4)}, {"kind", item->isChord() ? "chord" : "rest"},
                 {"offset", fraction(segment->tick() - measure->tick())}, {"duration", fraction(event->actualTicks())},
-                {"notes", notes}, {"harmonies", harmonies}, {"lyrics", lyrics}, {"bounds", bounds(event)}, {"capabilities", capabilities()}});
+                {"notes", notes}, {"harmonies", harmonies}, {"lyrics", lyrics}, {"bounds", bounds(event)}, {"capabilities", capabilities(event)}});
         }
     }
-    return {{"id", id(measure)}, {"displayNumber", QString::number(measure->no() + 1)}, {"actualDuration", fraction(measure->ticks())}, {"events", events}};
+    return {{"id", id(measure)}, {"displayNumber", QString::number(measure->no() + 1)}, {"actualDuration", fraction(measure->ticks())}, {"timeSignature",fraction(measure->timesig())}, {"events", events}};
 }
 static bool exact(const QJsonObject& object, const QStringList& expected) {
     auto actual = object.keys(); auto keys = expected; actual.sort(); keys.sort(); return actual == keys;
@@ -225,6 +286,7 @@ static WasmRes error(const QJsonObject& request, const char* code, const char* m
 }
 static WasmRes execute(const QJsonObject& request, const QJsonObject& command) {
     auto* score = context->score;
+    while (size_t(mallinfo().uordblks) > context->baselineBytes + 56 * 1024 * 1024 && score->undoStack()->discardOldestApplied()) context->tokens.erase(context->tokens.begin());
     const auto kind = command["kind"].toString();
     EngravingItem* item = nullptr;
     for (const auto* field : {"noteId", "eventId", "restId", "chordId", "anchorId"}) if (command.contains(field)) {
@@ -357,18 +419,34 @@ static WasmRes execute(const QJsonObject& request, const QJsonObject& command) {
     const auto previous = score->undoStack()->currentIndex();
     score->startCmd(muse::TranslatableString::untranslatable("Browser score edit"));
     apply();
+    if (!invariants() || size_t(mallinfo().uordblks) > context->baselineBytes + 64 * 1024 * 1024) {
+        score->endCmd(true, true);
+        if (!invariants()) return error(request, "ENGINE_CRASH", "Native rollback invariants failed.");
+        return error(request, "UNSAFE_EDIT", "The edit was rolled back because it violated score invariants.");
+    }
     score->endCmd(false, true);
     const auto current = score->undoStack()->currentIndex();
     if (current == previous) return reply(request, changed(false));
     context->tokens.resize(current); context->token = QString("state:%1").arg(++context->nextToken); context->tokens.push_back(context->token);
+    while (score->undoStack()->size() > 100 && score->undoStack()->discardOldestApplied()) context->tokens.erase(context->tokens.begin());
     invalidate(); return reply(request, changed(true));
 }
 }
 
 extern "C" {
+EMSCRIPTEN_KEEPALIVE WasmResBytes mw_styleAudit(uint32_t handle) {
+    if(!mw::context||handle!=mw::handle)return mw::json({});
+    QJsonObject values;
+    for(int i=0;i<int(mu::engraving::Sid::STYLES);i++){
+        const auto value=mw::canonicalStyleValue(mw::context->score->style().styleV(mu::engraving::Sid(i)).toQVariant());
+        QByteArray bytes;QDataStream stream(&bytes,QIODevice::WriteOnly);stream<<value;
+        values[QString::number(i)]=QJsonObject{{"value",value.toString()},{"data",QString::fromLatin1(bytes.toHex())}};
+    }
+    return mw::json(values);
+}
 EMSCRIPTEN_KEEPALIVE WasmResBytes mw_info() {
-    return mw::json({{"buildId", "development-native-bridge"}, {"protocolVersion", 1}, {"nativeBaseVersion", "4.7.5"},
-      {"supportedSchemas", QJsonArray{}}, {"fontIds", QJsonArray{"Leland", "Edwin"}}, {"capabilities", QJsonObject{}}});
+    return mw::json({{"buildId", "musescore-web-abi1"}, {"protocolVersion", 1}, {"nativeBaseVersion", "4.7.5"},
+      {"supportedSchemas", QJsonArray{"4.50", "4.70"}}, {"fontIds", QJsonArray{"Leland", "Edwin"}}, {"capabilities", QJsonObject{}}});
 }
 EMSCRIPTEN_KEEPALIVE WasmResBytes mw_open(const char* metadata, uint32_t metadataBytes, const char* data, uint32_t dataBytes) {
     const auto request = mw::parse(metadata, metadataBytes);
@@ -384,6 +462,7 @@ EMSCRIPTEN_KEEPALIVE WasmResBytes mw_open(const char* metadata, uint32_t metadat
     if (!pointer) return mw::error(request, "INVALID_FILE", "The native reader could not open this score.");
     mw::context = std::make_unique<mw::Context>();
     mw::context->score = reinterpret_cast<mu::engraving::MasterScore*>(pointer);
+    mw::context->baselineBytes = size_t(mallinfo().uordblks);
     mw::context->session = request["sessionId"].toString(); mw::context->name = request["name"].toString(); mw::context->format = request["format"].toString();
     mw::handle = ++mw::nextHandle;
     return mw::json({{"handle", double(mw::handle)}, {"snapshot", mw::snapshot()}});
@@ -415,7 +494,7 @@ EMSCRIPTEN_KEEPALIVE WasmResBytes mw_dispatch(uint32_t handle, const char* data,
         if (entry == mw::context->ids.end()) return mw::error(request, "INVALID_ELEMENT", "Select a current native object.");
         mw::context->selected = entry->first;
         return mw::reply(request, QJsonObject{{"id", entry->first}, {"kind", QString::fromUtf8(entry->second->typeName()).toLower()},
-          {"label", QString::fromUtf8(entry->second->typeName())}, {"capabilities", mw::capabilities()}});
+          {"label", QString::fromUtf8(entry->second->typeName())}, {"capabilities", mw::capabilities(entry->second)}});
     }
     if (method == "queryMeasure" && mw::exact(params, {"measureId"})) {
         auto entry = mw::context->ids.find(params["measureId"].toString());
@@ -454,7 +533,7 @@ EMSCRIPTEN_KEEPALIVE WasmResBytes mw_dispatch(uint32_t handle, const char* data,
             if (x >= rectangle["x"].toDouble() && x <= rectangle["x"].toDouble() + rectangle["width"].toDouble() &&
                 y >= rectangle["y"].toDouble() && y <= rectangle["y"].toDouble() + rectangle["height"].toDouble())
                 candidates.append(QJsonObject{{"id", id}, {"kind", QString::fromUtf8(item->typeName()).toLower()},
-                  {"label", QString::fromUtf8(item->typeName())}, {"bounds", rectangle}});
+                  {"measureId", item->findMeasure() ? mw::id(item->findMeasure()) : QString()}, {"label", QString::fromUtf8(item->typeName())}, {"bounds", rectangle}});
         }
         return mw::reply(request, QJsonObject{{"layoutRevision", mw::context->layoutRevision}, {"candidates", candidates}});
     }
@@ -462,10 +541,12 @@ EMSCRIPTEN_KEEPALIVE WasmResBytes mw_dispatch(uint32_t handle, const char* data,
 }
 EMSCRIPTEN_KEEPALIVE WasmResBytes mw_export(uint32_t handle, const char* data, uint32_t bytes) {
     auto request = mw::parse(data, bytes);
-    if (!mw::context || handle != mw::handle || request["sessionId"] != mw::context->session ||
+    if (!mw::context || handle != mw::handle || request["sessionId"] != mw::context->session || request["method"] != "export" || !request["params"].isObject() ||
+        !mw::exact(request["params"].toObject(), {"format"}) || (request["params"].toObject()["format"] != "mscz" && request["params"].toObject()["format"] != "mscx") ||
         request["expectedRevision"] != mw::context->revision) return mw::error(request, "STALE_REVISION", "Refresh the document before exporting.");
     // Native writer proof only. Production packaging/preservation authorization remains separate.
-    return _saveMsc(reinterpret_cast<uintptr_t>(mw::context->score), true, -1);
+    makeCurrent(mw::context->score);
+    return _saveMsc(reinterpret_cast<uintptr_t>(mw::context->score), request["params"].toObject()["format"] == "mscz", -1);
 }
 EMSCRIPTEN_KEEPALIVE WasmResBytes mw_close(uint32_t handle) {
     if (mw::context && handle == mw::handle) { destroy(reinterpret_cast<uintptr_t>(mw::context->score)); mw::context.reset(); }
