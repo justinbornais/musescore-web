@@ -24,7 +24,7 @@ export interface WorkerPort {
   terminate(): void;
 }
 
-interface Params {
+export interface Params {
   initialize: Record<string, never>;
   open: { name: string; format: FileFormat; bytes: ArrayBuffer };
   snapshot: Record<string, never>;
@@ -40,7 +40,7 @@ interface Params {
   close: Record<string, never>;
 }
 
-type RevisionOptions<M extends Method> = M extends 'execute' | 'undo' | 'redo' | 'export'
+export type RevisionOptions<M extends Method> = M extends 'execute' | 'undo' | 'redo' | 'export'
   ? { expectedRevision: number }
   : { expectedRevision?: number };
 
