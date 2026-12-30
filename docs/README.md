@@ -1,5 +1,7 @@
 # Technical documentation
 
+The user-authorized [URL opening specification](features/URL_OPEN.md) extends local opening with `?url=` HTTP(S) downloads and a browser-permitted file-URL picker fallback.
+
 Current implementation: a working local browser editor backed by the native MuseScore 4.7.5 WASM engine. Read [RELEASE_REPORT](RELEASE_REPORT.md) for actual qualification, release inputs and supported restrictions. Planning documents dated 2026-12-29 describe the design and historical starting state; they are not the current implementation status.
 
 Read [REQUIREMENTS](REQUIREMENTS.md) for scope, [ARCHITECTURE](ARCHITECTURE.md) for decisions, and [IMPLEMENTATION](IMPLEMENTATION.md) for ordered work. Start each implementation session with [AGENTS](../AGENTS.md) and [PROGRESS](PROGRESS.md).

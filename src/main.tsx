@@ -3,16 +3,19 @@ import { useEditor } from './app/useEditor';
 import { Inspector } from './app/Inspector';
 import { ScorePage } from './app/ScorePage';
 import { RecoveryPanel } from './app/RecoveryPanel';
+import { useScoreUrl } from './app/useScoreUrl';
 import './styles.css';
 
 export function App() {
   const editor = useEditor();
+  const linked = useScoreUrl(editor.ready, editor.open);
   const [draftDirty, setDraftDirty] = useState(false);
   const discardDraft = () =>
     !draftDirty || window.confirm('Discard inspector changes that have not been applied?');
   const picker = useRef<HTMLInputElement>(null);
   const [zoom, setZoom] = useState(100);
-  const { snapshot, measure, layout, page, busy } = editor;
+  const { snapshot, measure, layout, page } = editor;
+  const busy = editor.busy || linked.loading;
   const pageSize = layout?.pages[page];
   const selectionBounds = measure?.events
     .flatMap((event) => [event, ...event.notes, ...event.harmonies, ...event.lyrics])
@@ -50,7 +53,11 @@ export function App() {
       return;
     }
     const file = files[0];
-    if (file) void editor.open(file);
+    if (file) {
+      linked.cancel();
+      if (linked.status === 'opening') editor.cancelOpen();
+      void editor.open(file);
+    }
   };
   return (
     <main
@@ -121,16 +128,58 @@ export function App() {
         }}
       />
       <div className="status-bar" role="status">
-        {busy
-          ? 'Working on score…'
-          : editor.initializing
-            ? 'Starting score engine…'
-            : snapshot
-              ? `${snapshot.score.staves.length} staves · ${snapshot.score.measureIds.length} measures · ${editor.dirty ? 'Edits not downloaded' : 'Ready'}`
-              : editor.ready
-                ? 'Ready to open a local MuseScore file.'
-                : 'Starting score engine…'}
+        {linked.status === 'downloading'
+          ? 'Downloading linked score…'
+          : busy
+            ? 'Working on score…'
+            : editor.initializing
+              ? 'Starting score engine…'
+              : snapshot
+                ? `${snapshot.score.staves.length} staves · ${snapshot.score.measureIds.length} measures · ${editor.dirty ? 'Edits not downloaded' : 'Ready'}`
+                : editor.ready
+                  ? 'Ready to open a local MuseScore file.'
+                  : 'Starting score engine…'}
       </div>
+      {linked.source && linked.status !== 'done' && linked.status !== 'canceled' && (
+        <section className="url-notice" aria-label="Linked score" aria-live="polite">
+          {linked.source.kind === 'invalid' ? (
+            <p>{linked.source.message}</p>
+          ) : linked.source.kind === 'local' ? (
+            <>
+              <p>
+                Browsers cannot automatically read file:// paths. Choose or drop{' '}
+                {linked.source.filename} from your device.
+              </p>
+              <button disabled={!editor.ready || busy} onClick={() => picker.current?.click()}>
+                Choose linked local file
+              </button>
+            </>
+          ) : (
+            <>
+              <p>
+                {linked.status === 'error'
+                  ? linked.message
+                  : `${linked.source.filename}: ${linked.status === 'waiting' ? 'Waiting for the score engine…' : linked.status === 'opening' ? 'Opening linked score…' : 'Downloading linked score…'}`}
+              </p>
+              {linked.loading && (
+                <button
+                  onClick={() => {
+                    linked.cancel();
+                    if (linked.status === 'opening') editor.cancelOpen();
+                  }}
+                >
+                  Cancel linked score
+                </button>
+              )}
+              {linked.status === 'error' && (
+                <button disabled={!editor.ready || editor.busy} onClick={linked.retry}>
+                  Retry linked score
+                </button>
+              )}
+            </>
+          )}
+        </section>
+      )}
       {editor.error && (
         <div className="error" role="alert">
           {editor.error}
@@ -146,7 +195,14 @@ export function App() {
         </div>
       )}
       {editor.workspace.operation.status === 'opening' && (
-        <button onClick={editor.cancelOpen}>Cancel opening</button>
+        <button
+          onClick={() => {
+            linked.cancel();
+            editor.cancelOpen();
+          }}
+        >
+          Cancel opening
+        </button>
       )}
       {!snapshot && (
         <section className="welcome" aria-labelledby="welcome-title">

@@ -20,7 +20,7 @@ Use [RELEASE_REPORT](docs/RELEASE_REPORT.md) and the latest entries in [PROGRESS
 
 ## Technical constraints
 
-- No runtime server, account, telemetry, external score fetch or cloud upload in the approved baseline. Serve bundled assets from the same origin.
+- No runtime server, account, telemetry or cloud score upload. Serve bundled assets from the same origin. User-authorized `?url=` score opening may make a credential-free HTTP(S) CORS GET as specified in [URL_OPEN](docs/features/URL_OPEN.md); ordinary local editing makes no external score requests.
 - No MusicXML round trip as canonical persistence and no second editable JSON score. No direct field/DOM patches bypassing native undo/invariants.
 - Source-pin engine and fonts with reproducible build provenance and notices. The ordinary `webmscore` npm package is not assumed to support MuseScore 4.
 - Enforce capability restrictions inside the worker as well as UI. Unsupported content must survive or edits/export must be disabled. Future native schemas are rejected, not force-opened.

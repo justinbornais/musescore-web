@@ -8,6 +8,18 @@ Drop or choose an `.mscz` or `.mscx` file. Select notation on the page or throug
 
 Your score stays in the browser. Downloads are independently reopened and checked before being offered. Device recovery is optional and disabled by default; download your work to keep it. The original file remains available separately.
 
+## Open a score from a link
+
+Pass an encoded absolute score URL in the `url` parameter:
+
+```text
+https://musescore.lab.justinbornais.ca/?url=https%3A%2F%2Fexample.com%2Fscores%2Fexercise.mscz
+```
+
+Generate links with `new URLSearchParams({ url: sourceUrl })`, especially when the source has its own query string. HTTP(S) `.mscz` and `.mscx` links automatically download and open after the engine starts. The source server must allow CORS; HTTP sources can be blocked from the HTTPS editor. Downloads request credential omission and no referrer, time out after 30 seconds and enforce the normal 20 MiB input limit. Cancel and Retry are available. The URL specification documents an independently reproduced Windows WebKit test-port cookie exception.
+
+`file:///C:/Scores/exercise.mscz` is also recognized, but websites cannot automatically read arbitrary files on your computer. The editor explains this restriction and offers a picker for you to select the local score. No browser security settings need changing. URLs in query parameters are visible in browser history and the page request to its host; avoid embedding secrets. See [URL opening](docs/features/URL_OPEN.md) for details.
+
 ## Supported scope
 
 The current engine accepts MuseScore schemas **4.50 and 4.70** and writes edited scores using 4.70. Advanced notation is preserved through the native engine with conservative edit restrictions: tied/tuplet/grace/microtonal and other complex events can be protected, and structural changes are blocked around linked excerpts, spanners, repeats or irregular measures. Unknown package resources restrict edited export. Embedded score images may be omitted from the sanitized preview. MuseScore 3, playback, blank-score creation and full desktop engraving controls are outside this release.

@@ -47,21 +47,25 @@ Recognize existing styling, instrument/staff configuration, signatures and annot
 
 ## Compatibility and fidelity
 
+### R19 — URL-based opening (user-authorized addition)
+
+Automatically open an HTTP(S) `.mscz`/`.mscx` supplied by an encoded `url` query parameter after engine readiness. Apply the normal input limits and native admission, show fetch errors and allow cancellation/retry. A `file://` reference explains browser filesystem restrictions and offers the picker instead of pretending to read the path automatically. [URL_OPEN](features/URL_OPEN.md) owns the exact contract and U03 acceptance tests. This explicitly extends the earlier local-files-only scope and N06's prohibition on external score requests: only the requested credential-free score download is added; scripts, engine assets and fonts remain self-hosted, and score uploads remain forbidden.
+
 Input scope follows confirmed Q1 and explicit E01 certification. Reject older/newer unsupported schemas with source/required version explanation. Do not change declared source version to fool an engine. Writer target schema is explicit and may be newer than source; upgrades require a download warning. No backward compatibility promise without a tested writer.
 
 Preservation means semantic native objects/styles and certified resource payloads survive outside the intended edit. After editing, XML formatting/ZIP compression/generated caches may change. Pixel-identical desktop layout and arbitrary third-party fonts are not promised. If an imported construct cannot be preserved safely by the pinned engine, allow only original-byte download or reject, as specified in [NATIVE_FILES](features/NATIVE_FILES.md).
 
 ## Nonfunctional requirements
 
-| ID  | Constraint                                                                              | Verification                                                             |
-| --- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| N01 | Static HTTPS hosting; no score runtime server                                           | Production network audit and offline-network test after assets loaded    |
-| N02 | Heavy native work in worker, bounded caches/history/input                               | Engine performance/limit tests; targets in ENGINE                        |
-| N03 | Current stable Chrome/Edge, Firefox and Safari desktop at release; test actual versions | Browser matrix recorded per release; no inferred WASM-only compatibility |
-| N04 | Main UI responds during open/render/export                                              | Progress/cancel and worker timeout E2E; no main-thread native calls      |
-| N05 | Deterministic exact rhythm and revision-controlled transactions                         | Native semantic/property tests; API stale request tests                  |
-| N06 | Self-host scripts/WASM/fonts, no external score requests, restrictive CSP               | Production build header/resource inspection                              |
-| N07 | Maintainable typed boundaries and documented engine provenance                          | Typecheck, tests, pinned build manifests and architecture review         |
+| ID  | Constraint                                                                                             | Verification                                                              |
+| --- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| N01 | Static HTTPS hosting; no score runtime server                                                          | Production network audit and offline-network test after assets loaded     |
+| N02 | Heavy native work in worker, bounded caches/history/input                                              | Engine performance/limit tests; targets in ENGINE                         |
+| N03 | Current stable Chrome/Edge, Firefox and Safari desktop at release; test actual versions                | Browser matrix recorded per release; no inferred WASM-only compatibility  |
+| N04 | Main UI responds during open/render/export                                                             | Progress/cancel and worker timeout E2E; no main-thread native calls       |
+| N05 | Deterministic exact rhythm and revision-controlled transactions                                        | Native semantic/property tests; API stale request tests                   |
+| N06 | Self-host scripts/WASM/fonts; external scores only through explicit R19 URL downloads; restrictive CSP | Production build header/resource inspection and URL request privacy tests |
+| N07 | Maintainable typed boundaries and documented engine provenance                                         | Typecheck, tests, pinned build manifests and architecture review          |
 
 Hard input limits, memory/performance targets and timeouts have single owning specifications in NATIVE_FILES, ENGINE and API respectively; do not duplicate conflicting constants here. Browser storage is best effort. Installed PWA/offline startup is deferred; once application assets are loaded, ordinary editing/export must not need network.
 

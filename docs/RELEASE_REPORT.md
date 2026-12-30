@@ -1,6 +1,6 @@
 # Working editor release — 2026-12-30
 
-The editor now opens, renders, selects, edits and downloads native MuseScore scores entirely in the browser. This report supersedes historical statements that only a disabled landing shell exists. No backend, Docker, WSL, score upload service or remote musical source is involved.
+The editor now opens, renders, selects, edits and downloads native MuseScore scores entirely in the browser. This report supersedes historical statements that only a disabled landing shell exists. No backend, Docker, WSL or score upload service is involved. The later user-authorized [URL opening](features/URL_OPEN.md) feature optionally downloads the explicitly linked score through credential-free HTTP(S) CORS; the original local-file workflows need no external score requests.
 
 ## Implemented scope and evidence
 

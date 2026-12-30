@@ -282,7 +282,7 @@ export function normalizeCommandText(value: unknown): Command | null {
   return validCommand(value) ? value : null;
 }
 
-function validBasename(value: unknown): value is string {
+export function validBasename(value: unknown): value is string {
   if (typeof value !== 'string' || value.length === 0 || !wellFormedUnicode(value)) return false;
   return (
     [...value].length <= 240 &&

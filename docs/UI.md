@@ -1,5 +1,7 @@
 # Editor UI
 
+URL startup: an encoded `url` query parameter shows a linked-score progress/cancel/retry notice and opens through the normal native flow after readiness. File URLs show the expected basename and a local picker, with an explanation that filesystem access requires user selection. Errors preserve ordinary file opening. See [URL_OPEN](features/URL_OPEN.md).
+
 **Implementation update, 2026-12-30:** the native editor is enabled after successful engine initialization. It renders one page at a time with previous/next and zoom to bound memory; native hit testing switches the selected measure, with an event list and Inspector. Draft changes require Apply and are guarded when changing selection. See [RELEASE_REPORT](RELEASE_REPORT.md) for implemented controls and tested scope. Disabled-landing statements below describe the former shell.
 
 Minimal desktop notation editor, visually familiar to MuseScore without copying branding/assets. [REQUIREMENTS](REQUIREMENTS.md) owns behavior; [EDITING](features/EDITING.md) owns musical rules. Current implementation is a disabled landing screen. Follow [engine/UI integration](features/engine/INTEGRATION.md) before activating file loading or editing controls.

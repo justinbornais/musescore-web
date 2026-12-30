@@ -92,6 +92,11 @@ footer {
   background: #fff0e8;
   color: #7c251a;
 }
+.url-notice {
+  padding: 12px 18px;
+  background: #eef3ff;
+  border-bottom: 1px solid var(--border);
+}
 .error button {
   margin: 0;
 }
