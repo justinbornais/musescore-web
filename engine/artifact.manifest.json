@@ -1,0 +1,41 @@
+{
+  "manifestVersion": 1,
+  "buildId": "native-ece96989f241092f7cc498aa",
+  "nativeBaseVersion": "4.7.5",
+  "supportedSchemas": ["4.50", "4.70"],
+  "development": false,
+  "assets": [
+    {
+      "relativePath": "webmscore.lib.js",
+      "bytes": 214696,
+      "sha256": "5762474ef536a78c011715be29aa98276f346a473c634e94a1232d89058f518a",
+      "downloadUrl": "https://github.com/justinbornais/musescore-web/releases/download/engine-native-ece96989f241092f7cc498aa/webmscore.lib.js"
+    },
+    {
+      "relativePath": "webmscore.lib.wasm",
+      "bytes": 17579361,
+      "sha256": "2952bea0cc3c0bb8fe9c70696cf5c7a67cce341b1290f31f73d365347bc234d6",
+      "downloadUrl": "https://github.com/justinbornais/musescore-web/releases/download/engine-native-ece96989f241092f7cc498aa/webmscore.lib.wasm"
+    },
+    {
+      "relativePath": "webmscore.lib.data",
+      "bytes": 4220367,
+      "sha256": "2a04f967582ac6e6b28dc508c11f6258aa3214c5fd66c30d36cf5bd782a74974",
+      "downloadUrl": "https://github.com/justinbornais/musescore-web/releases/download/engine-native-ece96989f241092f7cc498aa/webmscore.lib.data"
+    }
+  ],
+  "source": {
+    "repository": "https://github.com/partitioncloud/webmscore",
+    "commit": "4ced072818bb74f4b3d4e5a8bc28df88d1d67172",
+    "project": "https://github.com/justinbornais/musescore-web",
+    "projectRevision": "493565a23fad7da68affe5c1655c5b013424f483",
+    "bridgeSha256": "fb79e10163b44f14aef6334eec30421e7dc34267d826f6a270fdb8ce6ea63631",
+    "qt": "6.10.2",
+    "emscripten": "4.0.7",
+    "qtWorker": {
+      "originalSourceSha256": "2A930FB365F974643664EC68B2F804C5D623CA392B5394FBD0782EF2DB069A3A",
+      "patchedSourceSha256": "FA0BD7489EAB98E1CA97443ACA3BDE8F3801889D8148EAFBD49DDF5AD6AB0B72",
+      "coreArchiveSha256": "CE52D55430885E5ACE4B009CEA0A0B95E854F7A26D5E9F95A5ED1458DD385519"
+    }
+  }
+}

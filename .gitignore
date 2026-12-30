@@ -9,6 +9,7 @@ playwright-report/
 !.env.example
 engine/.build/
 engine/.upstream/
+public/engine/
 # Private score material and exports must never enter source control.
 *.mscz
 *.mscx

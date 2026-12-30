@@ -2,7 +2,13 @@
 
 Updated: 2026-12-30. This file records actual work; the roadmap is not a completion report.
 
-## Current documentation checkpoint (2026-12-30)
+## Current implemented state
+
+The native browser editor works. See [RELEASE_REPORT](RELEASE_REPORT.md) for the authoritative feature/evidence map and deliberate restrictions. Core RC01–RC10 components (native worker/runtime, typed contracts, projections, all ten edit families, native undo/history, bounded file admission, verified export, editor UI and recovery) are implemented. The optimized engine and source/notices have been published as a hash-pinned GitHub Release; RC11/RC12 deployment integration and actual-origin verification are being completed below. Earlier PENDING/BLOCKED tables describe historical checkpoints, not the current code.
+
+Current verification: 60 unit tests pass (one optional private test skipped without a local path); 28 production browser tests pass across Chromium, Firefox, WebKit and Edge; native ten-command/history checks pass three real worker cycles. The supplied private score independently passes browser editing, validated download and desktop MuseScore reopen with its original hash unchanged. Physical Safari/mobile, exhaustive EF corpus and maximum-size/low-memory profiling remain further compatibility qualification, not a disabled-editor dependency.
+
+## Historical documentation checkpoints (2026-12-30)
 
 ## Qt worker runtime experiment (2026-12-30)
 
@@ -164,3 +170,9 @@ Protected notation: nonzero note tuning and native microtonal accidental types n
 RC09–RC10 / U01–U02 / M01–M06 / X01 / S01: the production editor is implemented in `src/app`, `src/main.tsx` and `src/storage`. It uses native workers for open/render/selection/edit/history/export. Candidate-open failure retains the existing live score; exports independently reopen and compare musical content, styles and linked parts; recovery is opt-in. Actual production browser matrix passes **28 tests across Chromium, Firefox, WebKit and installed Edge** (four optional private tests skipped when no local path is supplied). The separate private-score test passed browser edit → validated download → installed desktop MuseScore reopen and unchanged source hash. Basic authored page was visually inspected; temporary screenshot is not committed.
 
 Regression fixes discovered by browser tests: parsed harmony names use native `harmonyName`; Inspector drafts initialize synchronously per selection instead of racing a later effect; IndexedDB checkpoint binary storage uses ArrayBuffers because the Windows WebKit port cannot persist Blobs. UI tests also cover native transposition/TPC serialization, conflict rollback, protected microtonal events and byte-identical original download, cross-measure score hit selection, declined draft discard and invalid replacement preservation. Native assets/automated publication are the next milestone. See RELEASE_REPORT for deliberate minimal-editor restrictions and remaining compatibility qualification.
+
+## Release asset and deployment milestone — 2026-12-30
+
+RC11: optimized engine `native-ece96989f241092f7cc498aa` is published at the immutable engine release. `engine/artifact.manifest.json` pins exact asset bytes/hashes, native/project/toolchain revisions and Qt worker source/archive hashes. Runtime files are 214,696-byte JavaScript, approximately 17.6 MiB WASM and 4,220,367-byte preload data (the manifest owns exact values). Application build/dev automatically stage verified assets, prune obsolete generated versions and keep the binaries out of Git. GPL/source and 140 conservative upstream component/font notices accompany the files. FastLink cannot be published.
+
+Deployment now installs and tests Chromium, Firefox and WebKit against the real production build before uploading the Pages artifact. CNAME remains `musescore.lab.justinbornais.ca`. The browser suite and optional private/desktop integration are permanent regression tests; test screenshots/exports remain temporary and ignored. Live deployment verification follows this commit.

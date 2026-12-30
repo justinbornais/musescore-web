@@ -4,5 +4,6 @@ coverage/
 package-lock.json
 engine/.build/
 engine/.upstream/
+public/engine/
  # C++ include fragments are not HTML templates; Prettier guesses HTML for .inc.
 engine/bridge/*.inc

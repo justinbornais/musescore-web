@@ -1,10 +1,14 @@
 {
   "name": "musescore-web",
   "version": "0.0.0",
-  "description": "A planned minimal browser editor for local MuseScore `.mscz` and `.mscx` files: open, edit ordinary notes/rhythm/chord symbols/lyrics/measures, and download a native score.",
+  "description": "A local browser editor for MuseScore 4 scores using a native WebAssembly engine.",
   "scripts": {
     "dev": "vite",
+    "predev": "npm run engine:stage",
+    "prebuild": "npm run engine:stage",
     "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test:browser": "playwright test",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
@@ -13,7 +17,8 @@
     "diagnose:score": "node scripts/diagnose-score.mjs",
     "engine:configure": "powershell -NoProfile -ExecutionPolicy Bypass -File engine/build/configure-windows.ps1",
     "engine:build": "powershell -NoProfile -ExecutionPolicy Bypass -File engine/build/build-windows.ps1",
-    "engine:score-smoke": "node engine/tests/webmscore-smoke.mjs"
+    "engine:score-smoke": "node engine/tests/webmscore-smoke.mjs",
+    "engine:stage": "node scripts/stage-engine.mjs"
   },
   "repository": {
     "type": "git",
@@ -36,6 +41,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.15",

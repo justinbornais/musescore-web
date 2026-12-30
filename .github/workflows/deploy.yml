@@ -35,6 +35,12 @@ jobs:
       - name: Build site
         run: npm run build
 
+      - name: Install browser test engines
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Verify native editor workflows
+        run: npm run test:browser -- --project=chromium --project=firefox --project=webkit
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 

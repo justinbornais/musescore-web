@@ -10,6 +10,7 @@ export default tseslint.config(
       'node_modules/**',
       'engine/.build/**',
       'engine/.upstream/**',
+      'public/engine/**',
     ],
   },
   js.configs.recommended,
