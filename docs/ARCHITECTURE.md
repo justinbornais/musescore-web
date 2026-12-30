@@ -1,5 +1,7 @@
 # Architecture
 
+**Implementation update, 2026-12-30:** the frontend-only native WASM architecture is now working. Current source/artifact inputs, worker boundaries, one-page viewport, native export validation and conservative capability limits are summarized in [RELEASE_REPORT](RELEASE_REPORT.md). Historical feasibility concerns below are retained as decision history.
+
 Planning baseline with Q1–Q3 confirmed in [REQUIREMENTS](REQUIREMENTS.md). Browser-only editing feasibility is conditional; see [RESEARCH](RESEARCH.md). A deployed React/Vite landing shell and compiled local native WASM engine exist; Node render/export/reopen passed, but browser worker/editing integration is still missing. No runtime backend exists or is required by the approved design. [RELEASE_COMPLETION](RELEASE_COMPLETION.md) and [API_COMPLETION](features/engine/API_COMPLETION.md) identify the remaining implementation and publication work; the [engine packet](features/engine/README.md) contains detailed native algorithms.
 
 ## Decisions

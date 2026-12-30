@@ -1,5 +1,7 @@
 # Remaining work to enable and publish the editor
 
+**Status update, 2026-12-30:** the implementation route below has produced a working native browser editor. This page retains historical task definitions and acceptance criteria. Use [RELEASE_REPORT](RELEASE_REPORT.md) and [PROGRESS](PROGRESS.md) for current evidence, deployment state and compatibility limits.
+
 Inspected 2026-12-30 at commit `24dc51a`. This is the current execution checklist. It supplements [IMPLEMENTATION](IMPLEMENTATION.md) and the [RT/NE/APP task packet](features/engine/FINISHING_PLAN.md); it does not reduce the approved feature list. [API_COMPLETION](features/engine/API_COMPLETION.md) gives the missing API contracts and code steps. No application changes are part of this documentation update.
 
 ## Current evidence and actual gap

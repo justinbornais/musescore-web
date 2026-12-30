@@ -1,5 +1,7 @@
 # Internal API and contracts
 
+**Implementation update, 2026-12-30:** this API is now backed by the real native worker. Executable contracts live in `src/domain/contracts.ts`, `src/domain/dto.ts`, `src/engine/engine.worker.ts` and `engine/bridge/project_bridge.inc`. Summaries additionally include native style and linked-part signatures, measures include time signatures, hit candidates include their owning measure ID and exports identify writer schema. These derived fields support independent export verification and cross-measure selection. See [RELEASE_REPORT](RELEASE_REPORT.md); missing-component descriptions below are historical design context.
+
 No HTTP application API is planned. Static assets use normal HTTPS GETs. This file specifies a **new project-owned interface**, not an existing webmscore API. See [ENGINE](features/ENGINE.md) for binding work and [DATABASE](DATABASE.md) for DTOs.
 
 Current implementation checklist: [API_COMPLETION](features/engine/API_COMPLETION.md) specifies every missing method/result, all ten native command paths, transport validation and state/replay repairs. Its typed result composition refines the result descriptions below. [RELEASE_COMPLETION](RELEASE_COMPLETION.md) connects these API tasks to runtime, UI and publishing gates. None of the methods below is connected to a production worker yet.

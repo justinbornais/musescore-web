@@ -1,5 +1,7 @@
 # Data and storage
 
+**Implementation update, 2026-12-30:** `src/storage/RecoveryRepository.ts` implements IndexedDB v1 with checkpoints and preferences. Persisted checkpoint `bytes` use ArrayBuffer for WebKit compatibility; reads also accept former Blob records and expose Blob to callers. Recovery is opt-in; three copies / 100 MiB maximum, foreign tab ownership is protected. See [RELEASE_REPORT](RELEASE_REPORT.md) for actual limits and deviations from the original design below.
+
 There is no server database, user table, account, cloud library or score upload endpoint. This document defines in-memory projections and optional local recovery. See [API](API.md) for message validation and [NATIVE_FILES](features/NATIVE_FILES.md) for package preservation.
 
 ## Authoritative data

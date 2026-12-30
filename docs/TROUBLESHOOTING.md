@@ -1,5 +1,7 @@
 # Implementation recovery and current roadblocks
 
+**Resolution, 2026-12-30:** the Qt worker timers, native editing bridge, frontend lifecycle, rendering, downloads and recovery have been implemented. See [RELEASE_REPORT](RELEASE_REPORT.md) for current architecture, regression fixes and compatibility limits. The investigation below records the historical failure state.
+
 Investigation: 2026-12-29 America/Toronto (2026-12-30 UTC). Read with [PROGRESS](PROGRESS.md) for current task status and [IMPLEMENTATION](IMPLEMENTATION.md) for acceptance criteria. This report replaces the previous turn's incomplete diagnosis; it does not certify an editor implementation.
 
 ## What went wrong

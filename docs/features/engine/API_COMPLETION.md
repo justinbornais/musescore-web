@@ -1,5 +1,7 @@
 # API implementation still required
 
+**Status update, 2026-12-30:** the worker, native ABI, all ten command families and production UI are now implemented. This is the historical completion specification; see [RELEASE_REPORT](../../RELEASE_REPORT.md) for executable files and current verification.
+
 Status inspected 2026-12-30 against commit `24dc51a`. This is an implementation specification, not evidence that these interfaces exist. Start with [RELEASE_COMPLETION](../../RELEASE_COMPLETION.md) for the complete route to publication. [API](../../API.md), [DATABASE](../../DATABASE.md), [BRIDGE](BRIDGE.md) and [EDITING](../EDITING.md) remain authoritative for behavior. This page resolves the implementation inventory and missing result/lifecycle contracts; update the executable types to match before connecting controls.
 
 ## What the existing API actually does

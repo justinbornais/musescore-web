@@ -1,10 +1,10 @@
 # Technical documentation
 
-Planning date: 2026-12-29. A deployed React/Vite landing shell, partial contracts and desktop-export diagnostics exist. No score editor or WASM editing engine has been implemented or validated. Read [TROUBLESHOOTING](TROUBLESHOOTING.md) for evidence and the [browser engine packet](features/engine/README.md) for detailed next implementation steps.
+Current implementation: a working local browser editor backed by the native MuseScore 4.7.5 WASM engine. Read [RELEASE_REPORT](RELEASE_REPORT.md) for actual qualification, release inputs and supported restrictions. Planning documents dated 2026-12-29 describe the design and historical starting state; they are not the current implementation status.
 
 Read [REQUIREMENTS](REQUIREMENTS.md) for scope, [ARCHITECTURE](ARCHITECTURE.md) for decisions, and [IMPLEMENTATION](IMPLEMENTATION.md) for ordered work. Start each implementation session with [AGENTS](../AGENTS.md) and [PROGRESS](PROGRESS.md).
 
-Resume with [RELEASE_COMPLETION](RELEASE_COMPLETION.md), the current RC01–RC12 route from the compiled local engine to the enabled published editor. [API_COMPLETION](features/engine/API_COMPLETION.md) specifies the missing API/results/commands and lifecycle code. The [finishing plan](features/engine/FINISHING_PLAN.md) retains the detailed RT/NE/APP task algorithms. The full local build and Node score diagnostic passed; real browser worker qualification, native editing and production integration remain open. Installed setup is recorded in [WINDOWS_SETUP](features/engine/WINDOWS_SETUP.md).
+The RC/RT/NE/APP task definitions remain in [RELEASE_COMPLETION](RELEASE_COMPLETION.md), [API_COMPLETION](features/engine/API_COMPLETION.md) and [FINISHING_PLAN](features/engine/FINISHING_PLAN.md). Their missing-component descriptions are historical. Current evidence and deviations live in [RELEASE_REPORT](RELEASE_REPORT.md) and [PROGRESS](PROGRESS.md). Installed setup is recorded in [WINDOWS_SETUP](features/engine/WINDOWS_SETUP.md).
 
 | Document                                            | Owns                                                                                           |
 | --------------------------------------------------- | ---------------------------------------------------------------------------------------------- |

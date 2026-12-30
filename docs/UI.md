@@ -1,5 +1,7 @@
 # Editor UI
 
+**Implementation update, 2026-12-30:** the native editor is enabled after successful engine initialization. It renders one page at a time with previous/next and zoom to bound memory; native hit testing switches the selected measure, with an event list and Inspector. Draft changes require Apply and are guarded when changing selection. See [RELEASE_REPORT](RELEASE_REPORT.md) for implemented controls and tested scope. Disabled-landing statements below describe the former shell.
+
 Minimal desktop notation editor, visually familiar to MuseScore without copying branding/assets. [REQUIREMENTS](REQUIREMENTS.md) owns behavior; [EDITING](features/EDITING.md) owns musical rules. Current implementation is a disabled landing screen. Follow [engine/UI integration](features/engine/INTEGRATION.md) before activating file loading or editing controls.
 
 The [release completion guide](RELEASE_COMPLETION.md) defines the precise boot/open/enablement contract and RC09–RC12 remaining UI/release tasks. The disabled attribute is a placeholder; enablement requires a working initialized runtime, actual open lifecycle and editor, and the documented native/release sign-off.

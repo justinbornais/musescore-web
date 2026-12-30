@@ -1,5 +1,7 @@
 # Finish the engine and editor from the current checkout
 
+**Implementation update, 2026-12-30:** this historical plan now has a working native editor implementation. See [RELEASE_REPORT](../../RELEASE_REPORT.md) and [PROGRESS](../../PROGRESS.md) for completed components, tested restrictions and remaining compatibility work; the former missing-component inventory below is not current status.
+
 This packet supplements the original roadmap with detailed RT/NE/APP task instructions. Current starting point: [RELEASE_COMPLETION](../../RELEASE_COMPLETION.md) and [API_COMPLETION](API_COMPLETION.md). At `24dc51a`, RT01 has local compile evidence; RT03/RT04 have partial Node font/render/export evidence. RT02, the edit bridge, production application and release qualification remain open. E01/E03 are not signed off.
 
 ## Verified starting point
