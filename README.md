@@ -1,12 +1,18 @@
 # MuseScore Web
 
-A planned local-first editor for MuseScore 4 scores, with MuseScore 3 support deferred. The intended product opens `.mscz` and `.mscx` files in the browser, supports focused score edits, and downloads native MuseScore files.
+A minimal local browser editor for MuseScore 4 scores, powered by the native MuseScore WebAssembly engine.
 
-## Current status
+**Open the editor: [musescore.lab.justinbornais.ca](https://musescore.lab.justinbornais.ca/)**
 
-The React and Vite site is still a landing screen; it does not open or edit scores. A pinned MuseScore 4.7.5 WebAssembly target now compiles on the prepared Windows toolchain. The generated module was smoke-tested in Node against the owner-provided score for load, one-page layout, SVG rendering, native MSCZ export, and reopening that export. This is not a browser-worker test or an editing-feasibility sign-off. The upstream wrapper exposes no pitch, rhythm, chord, lyric, measure, hit-test, or undo commands, so the editor UI remains unavailable.
+Drop or choose an `.mscz` or `.mscx` file. Select notation on the page or through the event list, apply changes in the Inspector, and download the edited native score. The editor supports pitch and duration changes, chord tones, rests, chord symbols, lyrics, measure insertion/deletion, undo/redo, page navigation and zoom.
 
-Generated engine artifacts and the upstream checkout are local and ignored. They are not deployed by GitHub Pages.
+Your score stays in the browser. Downloads are independently reopened and checked before being offered. Device recovery is optional and disabled by default; download your work to keep it. The original file remains available separately.
+
+## Supported scope
+
+The current engine accepts MuseScore schemas **4.50 and 4.70** and writes edited scores using 4.70. Advanced notation is preserved through the native engine with conservative edit restrictions: tied/tuplet/grace/microtonal and other complex events can be protected, and structural changes are blocked around linked excerpts, spanners, repeats or irregular measures. Unknown package resources restrict edited export. Embedded score images may be omitted from the sanitized preview. MuseScore 3, playback, blank-score creation and full desktop engraving controls are outside this release.
+
+See [release report](docs/RELEASE_REPORT.md) for exact capabilities, verification and remaining compatibility limits. This is a minimal editor, not complete MuseScore Studio parity.
 
 ## Development
 
@@ -14,12 +20,19 @@ Use Node.js 24.14.0 and npm 11.9.0:
 
 ```sh
 npm ci
-npm run dev
 npm run check
 npm run build
+npm run dev
 ```
 
-`npm run diagnose:score -- "path/to/MuseScore4" "path/to/score.mscz"` is a developer diagnostic that asks MuseScore Studio to export a temporary MSCX file and confirms that the source file remains unchanged. A passing diagnostic does not test browser editing or edited file fidelity.
+Build and dev automatically stage the hash-pinned engine from its GitHub Release. Ordinary app development requires no native compiler, Docker or WSL. Generated binaries stay ignored. To run the actual production browser workflows:
+
+```sh
+npx playwright install chromium firefox webkit
+npm run test:browser
+```
+
+Installed Edge is included on Windows. The suite exercises all ten native edit families, export/reopen, transposition, undo/redo, recovery, selection, malformed replacement and unsafe rhythm protection. An optional local test also edits the supplied private score and opens its download in desktop MuseScore; see the release report. Private scores and generated exports are never committed.
 
 ### Native engine build on Windows
 
@@ -28,15 +41,15 @@ The build scripts expect the toolchain installed at `C:\DevTools\musescore-web` 
 ```powershell
 npm run engine:configure
 npm run engine:build
-npm run engine:score-smoke -- "C:\path\to\score.mscz"
+node scripts/stage-engine.mjs --release
 ```
 
-The smoke test requires a locally available `.mscz` or `.mscx`; score data is read locally and is never included in the repository. Build logs and large generated engine files stay under ignored `engine/.build`.
+Native changes require the matching patched Qt worker kit and full qualification before publishing a new artifact lock. Exact source/toolchain/patch inputs are recorded in [engine/artifact.manifest.json](engine/artifact.manifest.json); build recipes live in `engine/build`. See [release report](docs/RELEASE_REPORT.md) and [Windows setup](docs/features/engine/WINDOWS_SETUP.md). Build checkouts and logs remain under ignored `engine/.upstream` and `engine/.build`.
 
 ## Deployment
 
-Every push to `main` runs checks and builds a static site, then deploys it to GitHub Pages. `public/CNAME` configures the custom domain `musescore.lab.justinbornais.ca`. The current workflow does not compile or publish the local native engine artifacts.
+Every push to `main` checks the code, verifies/stages the pinned native assets, builds the static site, and runs Chromium, Firefox and WebKit editor tests before deploying to GitHub Pages. `public/CNAME` configures `musescore.lab.justinbornais.ca`. Runtime engine files are served from the same origin; GitHub is never used as a score upload endpoint.
 
 ## License
 
-The project is planned under GPL-3.0-only to allow the intended MuseScore engine integration. Third-party engine and font notices must accompany any artifacts when they are packaged for deployment.
+GPL-3.0-only. The pinned native engine includes Leland and other upstream fonts under their respective licenses. [Third-party notices](public/THIRD_PARTY_NOTICES.txt), source revisions and build recipes accompany the published engine.
