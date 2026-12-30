@@ -1,0 +1,517 @@
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import type { Command, FileFormat } from '../domain/contracts';
+import type { LayoutSummary, MeasureView, Snapshot } from '../domain/dto';
+import { initialWorkspaceState, reduceWorkspace } from '../domain/state';
+import { createEngineClient, rpc } from '../engine/client';
+import { type EngineClient, EngineClientError } from '../engine/EngineClient';
+
+export function useEditor() {
+  const [workspace, dispatch] = useReducer(reduceWorkspace, initialWorkspaceState);
+  const [ready, setReady] = useState(false),
+    [initializing, setInitializing] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  const [crashed, setCrashed] = useState(false);
+  const original = useRef<File | null>(null);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null),
+    [layout, setLayout] = useState<LayoutSummary | null>(null),
+    [measure, setMeasure] = useState<MeasureView | null>(null);
+  const [page, setPage] = useState(0),
+    [svg, setSvg] = useState(''),
+    [selected, setSelected] = useState<string | null>(null);
+  const active = useRef<EngineClient | null>(null),
+    available = useRef<EngineClient | null>(null),
+    candidate = useRef<EngineClient | null>(null);
+  const session = useRef({ revision: 0, measureIndex: 0, page: 0, token: '', filename: '' });
+  const buildId = useRef('');
+  const locked = useRef(false),
+    opening = useRef<string | null>(null),
+    mounted = useRef(true);
+  const dirty =
+    workspace.document.status === 'ready' &&
+    workspace.document.contentToken !== workspace.document.cleanToken;
+
+  const initialize = useCallback(async () => {
+    const client = createEngineClient();
+    available.current?.dispose();
+    available.current = client;
+    setInitializing(true);
+    setError('');
+    try {
+      const engine = await rpc(client, 'initialize', {}, {});
+      buildId.current = engine.result.buildId;
+      if (mounted.current && available.current === client) setReady(true);
+    } catch {
+      if (mounted.current && available.current === client) {
+        setReady(false);
+        setError('The score engine could not start. Check your connection and retry.');
+      }
+    } finally {
+      if (mounted.current && available.current === client) setInitializing(false);
+    }
+  }, []);
+  useEffect(() => {
+    mounted.current = true;
+    void initialize();
+    return () => {
+      mounted.current = false;
+      active.current?.dispose();
+      available.current?.dispose();
+      candidate.current?.dispose();
+    };
+  }, [initialize]);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const refresh = async (
+    client: EngineClient,
+    measureIndex = session.current.measureIndex,
+    pageIndex = session.current.page,
+  ) => {
+    const state = await rpc(client, 'snapshot', {}, {});
+    const geometry = await rpc(client, 'layout', {}, {});
+    const chosenPage = Math.max(0, Math.min(pageIndex, geometry.result.pages.length - 1));
+    const image = await rpc(
+      client,
+      'renderPage',
+      { page: chosenPage, layoutRevision: geometry.result.layoutRevision },
+      {},
+    );
+    const chosenMeasure = Math.max(
+      0,
+      Math.min(measureIndex, state.result.score.measureIds.length - 1),
+    );
+    const measureId = state.result.score.measureIds[chosenMeasure];
+    if (!measureId) throw new Error('Measure missing');
+    const detail = await rpc(client, 'queryMeasure', { measureId }, {});
+    if (active.current !== client) return;
+    session.current = {
+      ...session.current,
+      revision: state.revision,
+      measureIndex: chosenMeasure,
+      page: chosenPage,
+      token: state.result.contentToken,
+    };
+    setSnapshot(state.result);
+    setLayout(geometry.result);
+    setSvg(image.result.svg);
+    setMeasure(detail.result);
+    setPage(chosenPage);
+    setSelected(null);
+    setHits([]);
+    dispatch({
+      type: 'contentChanged',
+      sessionId: client.sessionId,
+      revision: state.revision,
+      contentToken: state.result.contentToken,
+    });
+  };
+
+  const open = async (file: File) => {
+    if (locked.current) return;
+    if (dirty && !window.confirm('Discard edits that have not been downloaded?')) return;
+    if (file.size > 20 * 1024 * 1024) {
+      setError('Choose a score no larger than 20 MiB.');
+      return;
+    }
+    const operationId = crypto.randomUUID();
+    opening.current = operationId;
+    candidate.current?.dispose();
+    const client = available.current ?? createEngineClient();
+    available.current = null;
+    candidate.current = client;
+    locked.current = true;
+    setBusy(true);
+    setError('');
+    dispatch({ type: 'beginOpen', operationId, candidateName: file.name });
+    try {
+      const engine = await rpc(client, 'initialize', {}, {});
+      buildId.current = engine.result.buildId;
+      const result = await rpc(
+        client,
+        'open',
+        {
+          name: file.name,
+          format: file.name.toLowerCase().endsWith('.mscz') ? 'mscz' : 'mscx',
+          bytes: await file.arrayBuffer(),
+        },
+        {},
+      );
+      const geometry = await rpc(client, 'layout', {}, {});
+      const image = await rpc(
+        client,
+        'renderPage',
+        { page: 0, layoutRevision: geometry.result.layoutRevision },
+        {},
+      );
+      const firstId = result.result.snapshot.score.measureIds[0];
+      if (!firstId) throw new Error('No measures');
+      const detail = await rpc(client, 'queryMeasure', { measureId: firstId }, {});
+      if (opening.current !== operationId) return;
+      const previous = active.current;
+      active.current = client;
+      original.current = file;
+      setCrashed(false);
+      candidate.current = null;
+      previous?.dispose();
+      const state = result.result.snapshot;
+      session.current = {
+        revision: 0,
+        measureIndex: 0,
+        page: 0,
+        token: state.contentToken,
+        filename: file.name,
+      };
+      setSnapshot(state);
+      setLayout(geometry.result);
+      setSvg(image.result.svg);
+      setMeasure(detail.result);
+      setPage(0);
+      setSelected(null);
+      setHits([]);
+      dispatch({
+        type: 'openCommitted',
+        operationId,
+        document: {
+          status: 'ready',
+          sessionId: client.sessionId,
+          filename: file.name,
+          revision: 0,
+          contentToken: state.contentToken,
+          cleanToken: state.contentToken,
+        },
+      });
+      if (result.result.summary.warnings.length) setError(result.result.summary.warnings.join(' '));
+      return true;
+    } catch (cause) {
+      client.dispose();
+      if (opening.current === operationId) {
+        setError(
+          cause instanceof EngineClientError ? cause.message : 'This score could not be opened.',
+        );
+        dispatch({
+          type: 'failOperation',
+          operationId,
+          error: {
+            code: 'INVALID_FILE',
+            message: 'The score could not be opened.',
+            retryable: false,
+          },
+        });
+      }
+    } finally {
+      if (opening.current === operationId) {
+        opening.current = null;
+        candidate.current = null;
+        locked.current = false;
+        setBusy(false);
+      }
+    }
+  };
+  const cancelOpen = () => {
+    opening.current = null;
+    candidate.current?.dispose();
+    candidate.current = null;
+    locked.current = false;
+    setBusy(false);
+    dispatch({ type: 'finishOperation', operationId: workspace.activeOperationId ?? '' });
+  };
+  const run = async (task: (client: EngineClient) => Promise<void>) => {
+    const client = active.current;
+    if (!client || locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await task(client);
+    } catch (cause) {
+      if (
+        cause instanceof EngineClientError &&
+        ['ENGINE_CRASH', 'ENGINE_TIMEOUT', 'ENGINE_UNAVAILABLE'].includes(cause.code)
+      )
+        setCrashed(true);
+      if (active.current === client)
+        setError(
+          cause instanceof Error ? cause.message : 'The score operation could not be completed.',
+        );
+    } finally {
+      locked.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  };
+  const execute = (command: Command) =>
+    run(async (client) => {
+      await rpc(client, 'execute', { command }, { expectedRevision: session.current.revision });
+      await refresh(client);
+    });
+  const history = (method: 'undo' | 'redo') =>
+    run(async (client) => {
+      await rpc(client, method, {}, { expectedRevision: session.current.revision });
+      await refresh(client);
+    });
+  const chooseMeasure = (index: number) =>
+    run(async (client) => {
+      const id = snapshot?.score.measureIds[index];
+      if (!id) return;
+      const result = await rpc(client, 'queryMeasure', { measureId: id }, {});
+      if (active.current === client) {
+        session.current.measureIndex = index;
+        setMeasure(result.result);
+        setSelected(null);
+        setHits([]);
+      }
+    });
+  const choosePage = (index: number) =>
+    run(async (client) => {
+      if (!layout) return;
+      const result = await rpc(
+        client,
+        'renderPage',
+        { page: index, layoutRevision: layout.layoutRevision },
+        {},
+      );
+      if (active.current === client) {
+        session.current.page = index;
+        setPage(index);
+        setSvg(result.result.svg);
+        setSelected(null);
+        setHits([]);
+      }
+    });
+  const select = (id: string | null, measureId?: string) =>
+    run(async (client) => {
+      if (measureId && measureId !== measure?.id) {
+        const detail = await rpc(client, 'queryMeasure', { measureId }, {});
+        setMeasure(detail.result);
+        session.current.measureIndex = snapshot?.score.measureIds.indexOf(measureId) ?? 0;
+      }
+      await rpc(client, 'select', { id }, {});
+      if (active.current === client) setSelected(id);
+    });
+  const [hits, setHits] = useState<{ id: string; label: string; measureId?: string }[]>([]);
+  const hitTest = (x: number, y: number) =>
+    run(async (client) => {
+      if (!layout) return;
+      const result = await rpc(
+        client,
+        'hitTest',
+        { page, x, y, layoutRevision: layout.layoutRevision },
+        {},
+      );
+      const candidates = result.result.candidates.sort(
+        (a, b) => a.bounds.width * a.bounds.height - b.bounds.width * b.bounds.height,
+      );
+      setHits(
+        candidates.map(({ id, label, measureId }) => ({
+          id,
+          label,
+          ...(measureId ? { measureId } : {}),
+        })),
+      );
+      if (candidates[0]) {
+        const measureId = candidates[0].measureId;
+        if (measureId && measureId !== measure?.id) {
+          const detail = await rpc(client, 'queryMeasure', { measureId }, {});
+          setMeasure(detail.result);
+          session.current.measureIndex = snapshot?.score.measureIds.indexOf(measureId) ?? 0;
+        }
+        await rpc(client, 'select', { id: candidates[0].id }, {});
+        setSelected(candidates[0].id);
+      }
+    });
+  const exportBytes = async (client: EngineClient, format: FileFormat) => {
+    const result = await rpc(
+      client,
+      'export',
+      { format },
+      { expectedRevision: session.current.revision },
+    );
+    const validation = createEngineClient();
+    try {
+      await rpc(validation, 'initialize', {}, {});
+      const reopened = await rpc(
+        validation,
+        'open',
+        { name: result.result.filename, format, bytes: result.result.bytes },
+        {},
+      );
+      const current = await rpc(client, 'snapshot', {}, {});
+      if (
+        !current.result.score.styleSignature ||
+        current.result.score.styleSignature !== reopened.result.snapshot.score.styleSignature ||
+        JSON.stringify(current.result.score.linkedPartSignatures) !==
+          JSON.stringify(reopened.result.snapshot.score.linkedPartSignatures)
+      )
+        throw new Error('Export changed score styles or linked parts');
+      if (
+        JSON.stringify(current.result.score.parts) !==
+          JSON.stringify(reopened.result.snapshot.score.parts) ||
+        JSON.stringify(current.result.score.staves) !==
+          JSON.stringify(reopened.result.snapshot.score.staves)
+      )
+        throw new Error('Export changed instruments or staff configuration');
+      if (
+        reopened.result.summary.measureCount !== current.result.score.measureIds.length ||
+        reopened.result.summary.staffCount !== current.result.score.staves.length
+      )
+        throw new Error('Export changed score structure');
+      // Independently compare musical projections; IDs, bounds and layout are derived.
+      const semantic = (measure: MeasureView) =>
+        JSON.stringify({
+          actualDuration: measure.actualDuration,
+          timeSignature: measure.timeSignature,
+          events: measure.events.map((event) => ({
+            staff: event.staffId,
+            voice: event.voice,
+            offset: event.offset,
+            duration: event.duration,
+            kind: event.kind,
+            notes: event.notes.map((note) => ({
+              pitch: note.soundingMidi,
+              written: note.writtenPitch,
+            })),
+            harmonies: event.harmonies.map((harmony) => harmony.plainText),
+            lyrics: event.lyrics.map((lyric) => ({
+              verse: lyric.verse,
+              text: lyric.plainText,
+              syllabic: lyric.syllabic,
+              melisma: lyric.hasMelisma,
+            })),
+          })),
+        });
+      for (let index = 0; index < current.result.score.measureIds.length; index++) {
+        const left = current.result.score.measureIds[index],
+          right = reopened.result.snapshot.score.measureIds[index];
+        if (!left || !right) throw new Error('Export measure missing');
+        const expected = await rpc(client, 'queryMeasure', { measureId: left }, {}),
+          actual = await rpc(validation, 'queryMeasure', { measureId: right }, {});
+        if (semantic(expected.result) !== semantic(actual.result))
+          throw new Error('Export changed score semantics');
+      }
+    } finally {
+      validation.dispose();
+    }
+    return result;
+  };
+  const download = (format: FileFormat) =>
+    run(async (client) => {
+      const operationId = crypto.randomUUID();
+      dispatch({ type: 'beginOperation', operationId, status: 'exporting' });
+      try {
+        const result = await exportBytes(client, format);
+        if (
+          result.result.warnings.length &&
+          !window.confirm(`${result.result.warnings.join(' ')} Continue with download?`)
+        )
+          return;
+        const url = URL.createObjectURL(
+          new Blob([result.result.bytes], { type: result.result.mime }),
+        );
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = result.result.filename;
+        anchor.click();
+        setTimeout(() => URL.revokeObjectURL(url), 30_000);
+        dispatch({
+          type: 'exportOffered',
+          operationId,
+          sessionId: client.sessionId,
+          expectedRevision: result.revision,
+          contentToken: result.result.contentToken,
+        });
+      } finally {
+        dispatch({ type: 'finishOperation', operationId });
+      }
+    });
+  const close = () => {
+    if (
+      locked.current ||
+      (dirty && !window.confirm('Discard edits that have not been downloaded?'))
+    )
+      return;
+    active.current?.dispose();
+    active.current = null;
+    original.current = null;
+    setCrashed(false);
+    setSnapshot(null);
+    setMeasure(null);
+    setSvg('');
+    setLayout(null);
+    dispatch({ type: 'closeDocument' });
+  };
+  const restoreRecovery = async (file: File) => {
+    if (await open(file)) {
+      const client = active.current;
+      if (!client) return;
+      dispatch({
+        type: 'recoveryRestored',
+        sessionId: client.sessionId,
+        filename: file.name,
+        revision: session.current.revision,
+        contentToken: session.current.token,
+      });
+    }
+  };
+  const checkpoint = async () => {
+    let saved: Awaited<ReturnType<typeof exportBytes>> | null = null;
+    await run(async (client) => {
+      saved = await exportBytes(client, 'mscz');
+    });
+    return saved === null ? null : (saved as Awaited<ReturnType<typeof exportBytes>>).result;
+  };
+  return {
+    workspace,
+    ready,
+    initializing,
+    busy,
+    error,
+    setError,
+    snapshot,
+    layout,
+    measure,
+    page,
+    svg,
+    selected,
+    hits,
+    setHits,
+    dirty,
+    initialize,
+    open,
+    cancelOpen,
+    execute,
+    history,
+    chooseMeasure,
+    choosePage,
+    select,
+    hitTest,
+    download,
+    close,
+    exportBytes,
+    active,
+    session,
+    run,
+    checkpoint,
+    restoreRecovery,
+    buildId: buildId.current,
+    crashed,
+    reopenOriginal: async () => {
+      if (original.current) await open(original.current);
+    },
+    downloadOriginal: () => {
+      if (!original.current) return;
+      const url = URL.createObjectURL(original.current);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = original.current.name;
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    },
+  };
+}
