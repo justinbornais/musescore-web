@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+engine/.build/
+engine/.upstream/
+# Private score material and exports must never enter source control.
+*.mscz
+*.mscx
+!tests/fixtures/authored/**/*.mscx
