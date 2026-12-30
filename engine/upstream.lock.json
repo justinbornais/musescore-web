@@ -1,0 +1,14 @@
+{
+  "repository": "https://github.com/partitioncloud/webmscore.git",
+  "commit": "4ced072818bb74f4b3d4e5a8bc28df88d1d67172",
+  "tag": "webmscore-4.7.5-4",
+  "status": "source-inspected-candidate-not-built-or-certified",
+  "observedPackageName": "webmscore4",
+  "toolchainFromUpstreamReadme": {
+    "emscripten": "4.0.7",
+    "qt": "6.10.2",
+    "threading": "single"
+  },
+  "artifact": null,
+  "supportedSchemas": []
+}
