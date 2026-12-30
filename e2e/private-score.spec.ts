@@ -6,6 +6,99 @@ import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+test('private score articulation and slur propagate to linked parts and survive desktop export', async ({
+  page,
+}) => {
+  test.skip(!process.env.MUSESCORE_SMOKE_SCORE, 'Optional local material; never included in CI.');
+  const source = process.env.MUSESCORE_SMOKE_SCORE;
+  if (!source) throw new Error('Missing source');
+  const before = createHash('sha256')
+    .update(await readFile(source))
+    .digest('hex');
+  const scratch = await mkdtemp(path.join(tmpdir(), 'musescore-web-notation-'));
+  await page.addInitScript(() => {
+    const NativeWorker = Worker;
+    globalThis.Worker = class extends NativeWorker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        this.addEventListener('message', (event) => {
+          const score = event.data?.result?.score ?? event.data?.result?.snapshot?.score;
+          if (score?.notationSignature)
+            (
+              globalThis as typeof globalThis & {
+                notationAudit?: { master: string; parts: string[] };
+              }
+            ).notationAudit = {
+              master: score.notationSignature,
+              parts: score.linkedPartSignatures,
+            };
+        });
+      }
+    };
+  });
+  const audit = () =>
+    page.evaluate(
+      () =>
+        (globalThis as typeof globalThis & { notationAudit?: { master: string; parts: string[] } })
+          .notationAudit,
+    );
+  page.on('dialog', (dialog) => void dialog.accept());
+  try {
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Choose file', exact: true })).toBeEnabled();
+    await page.getByLabel('Open local MuseScore file').setInputFiles(source);
+    await expect(page.getByRole('status')).toContainText('17 measures');
+    const original = await audit();
+    expect(original).toBeTruthy();
+    expect(original?.parts).toHaveLength(1);
+    const notes = page.locator('.event-list button').filter({ hasText: /^[A-G][♯♭]*-?\d+$/ });
+    let selected = false;
+    for (let index = 0; index < (await notes.count()); index++) {
+      await notes.nth(index).click();
+      await expect(page.getByRole('status')).not.toContainText('Working');
+      if (
+        await page.getByRole('button', { name: 'Toggle accent (Shift+V)', exact: true }).isEnabled()
+      ) {
+        selected = true;
+        break;
+      }
+    }
+    expect(selected).toBe(true);
+    await page.keyboard.press('Shift+V');
+    await expect(page.getByRole('status')).not.toContainText('Working');
+    const accented = await audit();
+    expect(accented?.master).not.toBe(original?.master);
+    if (original?.parts.length) expect(accented?.parts).not.toEqual(original.parts);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByRole('status')).not.toContainText('Working');
+    expect(await audit()).toEqual(original);
+    await page.keyboard.press('s');
+    await expect(page.getByRole('status')).not.toContainText('Working');
+    await expect(page.getByText('1 starting slur', { exact: true })).toBeVisible();
+    const slurred = await audit();
+    expect(slurred?.master).not.toBe(original?.master);
+    if (original?.parts.length) expect(slurred?.parts).not.toEqual(original.parts);
+    const waiting = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download MSCZ', exact: true }).click();
+    const output = path.join(scratch, 'notation.mscz');
+    await (await waiting).saveAs(output);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await promisify(execFile)(
+      process.env.MUSESCORE_DESKTOP ?? 'C:/Program Files/MuseScore 4/bin/MuseScore4.exe',
+      ['-o', path.join(scratch, 'notation.mscx'), output],
+      { windowsHide: true, timeout: 60000, maxBuffer: 1024 * 1024 },
+    );
+    expect((await stat(path.join(scratch, 'notation.mscx'))).size).toBeGreaterThan(0);
+    expect(
+      createHash('sha256')
+        .update(await readFile(source))
+        .digest('hex'),
+    ).toBe(before);
+  } finally {
+    await rm(scratch, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
 test('private supplied score edits downloads and reopens in desktop MuseScore', async ({
   page,
 }) => {

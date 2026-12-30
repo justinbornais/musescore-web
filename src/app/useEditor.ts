@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { Command, FileFormat } from '../domain/contracts';
-import type { LayoutSummary, MeasureView, Snapshot } from '../domain/dto';
+import type { LayoutSummary, MeasureView, Snapshot, NoteView } from '../domain/dto';
 import { initialWorkspaceState, reduceWorkspace } from '../domain/state';
 import { createEngineClient, rpc } from '../engine/client';
 import { type EngineClient, EngineClientError } from '../engine/EngineClient';
@@ -104,7 +104,7 @@ export function useEditor() {
     setSvg(image.result.svg);
     setMeasure(detail.result);
     setPage(chosenPage);
-    setSelected(null);
+    setSelected(state.result.selection?.id ?? null);
     setHits([]);
     dispatch({
       type: 'contentChanged',
@@ -296,8 +296,9 @@ export function useEditor() {
       if (active.current === client) setSelected(id);
     });
   const [hits, setHits] = useState<{ id: string; label: string; measureId?: string }[]>([]);
-  const hitTest = (x: number, y: number) =>
-    run(async (client) => {
+  const hitTest = async (x: number, y: number): Promise<NoteView | null> => {
+    let picked: NoteView | null = null;
+    await run(async (client) => {
       if (!layout) return;
       const result = await rpc(
         client,
@@ -317,15 +318,23 @@ export function useEditor() {
       );
       if (candidates[0]) {
         const measureId = candidates[0].measureId;
+        let pickedMeasure = measure;
         if (measureId && measureId !== measure?.id) {
           const detail = await rpc(client, 'queryMeasure', { measureId }, {});
           setMeasure(detail.result);
+          pickedMeasure = detail.result;
           session.current.measureIndex = snapshot?.score.measureIds.indexOf(measureId) ?? 0;
         }
         await rpc(client, 'select', { id: candidates[0].id }, {});
         setSelected(candidates[0].id);
+        picked =
+          pickedMeasure?.events
+            .flatMap((event) => event.notes)
+            .find((note) => note.id === candidates[0]?.id) ?? null;
       }
     });
+    return picked;
+  };
   const exportBytes = async (client: EngineClient, format: FileFormat) => {
     const result = await rpc(
       client,
@@ -345,6 +354,9 @@ export function useEditor() {
       const current = await rpc(client, 'snapshot', {}, {});
       if (
         !current.result.score.styleSignature ||
+        !current.result.score.notationSignature ||
+        current.result.score.notationSignature !==
+          reopened.result.snapshot.score.notationSignature ||
         current.result.score.styleSignature !== reopened.result.snapshot.score.styleSignature ||
         JSON.stringify(current.result.score.linkedPartSignatures) !==
           JSON.stringify(reopened.result.snapshot.score.linkedPartSignatures)
@@ -373,11 +385,15 @@ export function useEditor() {
             offset: event.offset,
             duration: event.duration,
             kind: event.kind,
+            articulations: event.articulations,
             notes: event.notes.map((note) => ({
               pitch: note.soundingMidi,
               written: note.writtenPitch,
             })),
-            harmonies: event.harmonies.map((harmony) => harmony.plainText),
+            harmonies: event.harmonies.map((harmony) => ({
+              text: harmony.plainText,
+              root: harmony.root,
+            })),
             lyrics: event.lyrics.map((lyric) => ({
               verse: lyric.verse,
               text: lyric.plainText,

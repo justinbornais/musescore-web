@@ -1,5 +1,7 @@
 # Editor UI
 
+U04 score controls and their exact shortcuts are in [INTERACTIONS](features/INTERACTIONS.md) and the README shortcut table. Wheel zoom is confined to the score scroll area and stays anchored at the pointer. Pitch dragging previews locally and commits only on release; Escape/pointer cancellation or changed geometry cancels it. Native selection survives commands for repeated arrow/duration input. Browser text controls are excluded from notation shortcuts. The Inspector exposes articulations/slur add/remove and parsed flat chord roots.
+
 URL startup: an encoded `url` query parameter shows a linked-score progress/cancel/retry notice and opens through the normal native flow after readiness. File URLs show the expected basename and a local picker, with an explanation that filesystem access requires user selection. Errors preserve ordinary file opening. See [URL_OPEN](features/URL_OPEN.md).
 
 **Implementation update, 2026-12-30:** the native editor is enabled after successful engine initialization. It renders one page at a time with previous/next and zoom to bound memory; native hit testing switches the selected measure, with an event list and Inspector. Draft changes require Apply and are guarded when changing selection. See [RELEASE_REPORT](RELEASE_REPORT.md) for implemented controls and tested scope. Disabled-landing statements below describe the former shell.

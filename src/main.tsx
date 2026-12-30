@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useEditor } from './app/useEditor';
 import { Inspector } from './app/Inspector';
 import { ScorePage } from './app/ScorePage';
 import { RecoveryPanel } from './app/RecoveryPanel';
 import { useScoreUrl } from './app/useScoreUrl';
+import { useScoreZoom } from './app/useScoreZoom';
+import { articulationKeys, durationChoice, durationKeys, editingText } from './app/interactions';
+import type { Command } from './domain/contracts';
 import './styles.css';
 
 export function App() {
@@ -13,7 +16,7 @@ export function App() {
   const discardDraft = () =>
     !draftDirty || window.confirm('Discard inspector changes that have not been applied?');
   const picker = useRef<HTMLInputElement>(null);
-  const [zoom, setZoom] = useState(100);
+  const { zoom, setZoom, viewport, content } = useScoreZoom(Boolean(editor.snapshot));
   const { snapshot, measure, layout, page } = editor;
   const busy = editor.busy || linked.loading;
   const pageSize = layout?.pages[page];
@@ -21,16 +24,78 @@ export function App() {
     .flatMap((event) => [event, ...event.notes, ...event.harmonies, ...event.lyrics])
     .find((item) => item.id === editor.selected)?.bounds;
   const editable = !editor.crashed && Boolean(snapshot?.capabilities.setPitch.allowed);
-  useEffect(() => {
+  const selectedEvent = measure?.events.find(
+    (event) =>
+      event.id === editor.selected ||
+      event.notes.some((note) => note.id === editor.selected) ||
+      event.harmonies.some((item) => item.id === editor.selected) ||
+      event.lyrics.some((item) => item.id === editor.selected),
+  );
+  const selectedNote = selectedEvent?.notes.find((note) => note.id === editor.selected);
+  useLayoutEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
-      if (
-        event.isComposing ||
-        !(event.ctrlKey || event.metaKey) ||
-        event.target instanceof HTMLInputElement ||
-        event.target instanceof HTMLTextAreaElement ||
-        event.target instanceof HTMLSelectElement
-      )
+      if (event.isComposing || editingText(event.target)) return;
+      const control = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+      if (snapshot && !event.altKey && control && ['=', '+', '-', '0'].includes(key)) {
+        event.preventDefault();
+        setZoom(key === '0' ? 100 : zoom + (key === '-' ? -10 : 10));
         return;
+      }
+      if (
+        selectedEvent &&
+        (selectedNote || editor.selected === selectedEvent.id) &&
+        !event.altKey
+      ) {
+        let command: Command | null = null;
+        if (selectedNote && (key === 'arrowup' || key === 'arrowdown'))
+          command = {
+            kind: 'shiftPitch',
+            noteId: selectedNote.id,
+            semitones: ((key === 'arrowup' ? 1 : -1) * (control ? 12 : 1)) as -12 | -1 | 1 | 12,
+          };
+        else if (!control && !event.shiftKey && key in durationKeys)
+          command = {
+            kind: 'setDuration',
+            eventId: selectedEvent.id,
+            denominator: durationKeys[key as keyof typeof durationKeys],
+            dots: 0,
+          };
+        else if (!control && key === '.') {
+          const duration = durationChoice(
+            selectedEvent.duration.numerator,
+            selectedEvent.duration.denominator,
+          );
+          command = {
+            kind: 'setDuration',
+            eventId: selectedEvent.id,
+            ...duration,
+            dots: duration.dots === 0 ? 1 : 0,
+          };
+        } else if (
+          !control &&
+          event.shiftKey &&
+          articulationKeys[key] &&
+          selectedEvent.kind === 'chord'
+        )
+          command = {
+            kind: 'setArticulation',
+            chordId: selectedEvent.id,
+            articulation: articulationKeys[key],
+          };
+        else if (!control && !event.shiftKey && key === 's' && selectedEvent.kind === 'chord')
+          command = { kind: 'setSlur', chordId: selectedEvent.id, enabled: true };
+        if (command) {
+          event.preventDefault();
+          if (!busy && editable && discardDraft()) {
+            const capability = selectedEvent.capabilities[command.kind];
+            if (capability.allowed) void editor.execute(command);
+            else editor.setError(capability.explanation ?? 'This notation is protected.');
+          }
+          return;
+        }
+      }
+      if (!control || event.altKey) return;
       if (event.key.toLowerCase() === 's') {
         event.preventDefault();
         void editor.download('mscz');
@@ -248,22 +313,26 @@ export function App() {
               <label>
                 Zoom
                 <select value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
-                  {[50, 75, 100, 125, 150, 200].map((value) => (
-                    <option key={value} value={value}>
-                      {value}%
-                    </option>
-                  ))}
+                  {[...new Set([50, 75, 100, 125, 150, 200, zoom])]
+                    .sort((a, b) => a - b)
+                    .map((value) => (
+                      <option key={value} value={value}>
+                        {value}%
+                      </option>
+                    ))}
                 </select>
               </label>
             </nav>
-            <div className="page-scroll">
-              <div style={{ width: `${zoom}%`, minWidth: 280 }}>
+            <div className="page-scroll" ref={viewport}>
+              <div ref={content} style={{ width: `${zoom}%`, minWidth: 280 }}>
                 <ScorePage
                   svg={editor.svg}
                   width={pageSize.width}
                   height={pageSize.height}
+                  zoom={zoom}
+                  onDrag={(noteId, steps) => editor.execute({ kind: 'dragPitch', noteId, steps })}
                   onHit={(x, y) => {
-                    if (discardDraft()) void editor.hitTest(x, y);
+                    return discardDraft() ? editor.hitTest(x, y) : Promise.resolve(null);
                   }}
                   disabled={busy || editor.crashed}
                   {...(selectionBounds?.page === page ? { selection: selectionBounds } : {})}

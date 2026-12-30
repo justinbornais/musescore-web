@@ -14,6 +14,7 @@ export interface Bounds {
   height: number;
 }
 export interface NoteView {
+  dragStep?: number;
   id: string;
   soundingMidi: number;
   writtenPitch: { step: 'C' | 'D' | 'E' | 'F' | 'G' | 'A' | 'B'; alter: number; octave: number };
@@ -21,6 +22,7 @@ export interface NoteView {
   capabilities: Capabilities;
 }
 export interface HarmonyView {
+  root?: { step: 'C' | 'D' | 'E' | 'F' | 'G' | 'A' | 'B'; alter: number } | null;
   id: string;
   plainText: string;
   bounds: Bounds;
@@ -34,6 +36,8 @@ export interface LyricView {
   bounds: Bounds;
 }
 export interface EventView {
+  articulations?: string[];
+  slurs?: { endMeasureId: string }[];
   id: string;
   measureId: string;
   staffId: string;
@@ -55,6 +59,7 @@ export interface MeasureView {
   events: EventView[];
 }
 export interface ScoreSummary {
+  notationSignature?: string;
   styleSignature?: string;
   linkedPartSignatures?: string[];
   title: string;
@@ -199,6 +204,9 @@ export function isCapabilities(value: unknown): value is Capabilities {
     [
       'setPitch',
       'shiftPitch',
+      'dragPitch',
+      'setArticulation',
+      'setSlur',
       'setDuration',
       'replaceRest',
       'addChordTone',
@@ -228,6 +236,10 @@ export function isNote(value: unknown): value is NoteView {
   return (
     id(value.id) &&
     int(value.soundingMidi, 0, 127) &&
+    (value.dragStep === undefined ||
+      (typeof value.dragStep === 'number' &&
+        Number.isFinite(value.dragStep) &&
+        value.dragStep > 0)) &&
     typeof pitch.step === 'string' &&
     /^[CDEFGAB]$/.test(pitch.step) &&
     int(pitch.alter, -3, 3) &&
@@ -237,7 +249,15 @@ export function isNote(value: unknown): value is NoteView {
   );
 }
 const harmony = (value: unknown): value is HarmonyView =>
-  object(value) && id(value.id) && text(value.plainText) && isBounds(value.bounds);
+  object(value) &&
+  id(value.id) &&
+  text(value.plainText) &&
+  isBounds(value.bounds) &&
+  (value.root === undefined ||
+    value.root === null ||
+    (object(value.root) &&
+      /^[CDEFGAB]$/.test(String(value.root.step)) &&
+      int(value.root.alter, -3, 3)));
 const lyric = (value: unknown): value is LyricView =>
   harmony(value) &&
   object(value) &&
@@ -250,6 +270,14 @@ export function isEvent(value: unknown): value is EventView {
     id(value.id) &&
     id(value.measureId) &&
     id(value.staffId) &&
+    (value.articulations === undefined ||
+      array(value.articulations, (item): item is string => text(item, 128), 128)) &&
+    (value.slurs === undefined ||
+      array(
+        value.slurs,
+        (item): item is { endMeasureId: string } => object(item) && id(item.endMeasureId),
+        128,
+      )) &&
     int(value.voice, 0, 3) &&
     ['chord', 'rest'].includes(String(value.kind)) &&
     fraction(value.offset) &&
@@ -275,6 +303,9 @@ export const isMeasure = (value: unknown): value is MeasureView =>
 export function isScore(value: unknown): value is ScoreSummary {
   if (
     !object(value) ||
+    (value.notationSignature !== undefined &&
+      (typeof value.notationSignature !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(value.notationSignature))) ||
     (value.styleSignature !== undefined &&
       (typeof value.styleSignature !== 'string' || !/^[a-f0-9]{64}$/.test(value.styleSignature))) ||
     (value.linkedPartSignatures !== undefined &&

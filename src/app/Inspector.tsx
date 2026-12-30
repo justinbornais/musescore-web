@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Command } from '../domain/contracts';
 import type { MeasureView, Capabilities } from '../domain/dto';
+import { chordRoot, durationChoice } from './interactions';
 
 interface Props {
   measure: MeasureView;
@@ -32,13 +33,18 @@ export function Inspector({
   const note = event?.notes.find((note) => note.id === selected),
     harmony = event?.harmonies.find((item) => item.id === selected),
     lyric = event?.lyrics.find((item) => item.id === selected);
+  const root = harmony?.root;
+  const initialDuration = durationChoice(
+    event?.duration.numerator ?? 1,
+    event?.duration.denominator ?? 4,
+  );
   const [step, setStep] = useState<'C' | 'D' | 'E' | 'F' | 'G' | 'A' | 'B'>(
-      note?.writtenPitch.step ?? 'C',
+      note?.writtenPitch.step ?? root?.step ?? 'C',
     ),
-    [alter, setAlter] = useState(note?.writtenPitch.alter ?? 0),
+    [alter, setAlter] = useState(note?.writtenPitch.alter ?? root?.alter ?? 0),
     [octave, setOctave] = useState(note?.writtenPitch.octave ?? 4);
-  const [denominator, setDenominator] = useState(4),
-    [dots, setDots] = useState(0),
+  const [denominator, setDenominator] = useState<number>(initialDuration.denominator),
+    [dots, setDots] = useState<number>(initialDuration.dots),
     [text, setText] = useState(harmony?.plainText ?? lyric?.plainText ?? ''),
     [verse, setVerse] = useState(lyric?.verse ?? 1),
     [syllabic, setSyllabic] = useState<'single' | 'begin' | 'middle' | 'end'>(
@@ -50,6 +56,7 @@ export function Inspector({
     onDirtyChange(false);
   }, [onDirtyChange]);
   const pitch = { step, alter: alter as -2 | -1 | 0 | 1 | 2, octave };
+  const detectedRoot = chordRoot(text);
   const disabled = busy || !editable;
   return (
     <section
@@ -148,9 +155,9 @@ export function Inspector({
             <label>
               Value
               <select value={denominator} onChange={(e) => setDenominator(Number(e.target.value))}>
-                {[1, 2, 4, 8, 16, 32, 64].map((value) => (
+                {[0.5, 1, 2, 4, 8, 16, 32, 64].map((value) => (
                   <option key={value} value={value}>
-                    1/{value}
+                    {value === 0.5 ? 'Breve (2/1)' : `1/${value}`}
                   </option>
                 ))}
               </select>
@@ -168,7 +175,7 @@ export function Inspector({
                 void execute({
                   kind: 'setDuration',
                   eventId: event.id,
-                  denominator: denominator as 1 | 2 | 4 | 8 | 16 | 32 | 64,
+                  denominator: denominator as 0.5 | 1 | 2 | 4 | 8 | 16 | 32 | 64,
                   dots: dots as 0 | 1 | 2,
                 })
               }
@@ -176,12 +183,67 @@ export function Inspector({
               Apply duration
             </button>
           </fieldset>
+          {event.kind === 'chord' && (
+            <fieldset disabled={disabled}>
+              <legend>Articulations and slur</legend>
+              {(['accent', 'staccato', 'tenuto', 'marcato'] as const).map((articulation, index) => (
+                <button
+                  key={articulation}
+                  disabled={!event.capabilities.setArticulation.allowed}
+                  onClick={() =>
+                    void execute({ kind: 'setArticulation', chordId: event.id, articulation })
+                  }
+                >
+                  Toggle {articulation} (Shift+{['V', 'S', 'N', 'O'][index]})
+                </button>
+              ))}
+              <p aria-label="Current articulations">
+                {event.articulations?.join(', ') || 'No articulations'}
+              </p>
+              <button
+                disabled={!event.capabilities.setSlur.allowed}
+                onClick={() => void execute({ kind: 'setSlur', chordId: event.id, enabled: true })}
+              >
+                Add slur (S)
+              </button>
+              <button
+                disabled={!event.capabilities.setSlur.allowed || !event.slurs?.length}
+                onClick={() => void execute({ kind: 'setSlur', chordId: event.id, enabled: false })}
+              >
+                Remove slur
+              </button>
+              <p>
+                {event.slurs?.length ? `${event.slurs.length} starting slur` : 'No starting slur'}
+              </p>
+            </fieldset>
+          )}
           <fieldset disabled={disabled}>
             <legend>Chord symbol / lyric</legend>
             <label>
               Text
-              <input value={text} maxLength={1024} onChange={(e) => setText(e.target.value)} />
+              <input
+                value={text}
+                maxLength={1024}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  const parsed = chordRoot(e.target.value);
+                  if (parsed && !lyric) {
+                    setStep(parsed.step);
+                    setAlter(parsed.alter);
+                  }
+                }}
+              />
             </label>
+            {!lyric && detectedRoot && (
+              <p aria-label="Chord root">
+                Chord root: {detectedRoot.step} ·{' '}
+                {
+                  ['Double flat', 'Flat', 'Natural', 'Sharp', 'Double sharp'][
+                    detectedRoot.alter + 2
+                  ]
+                }
+              </p>
+            )}
             <button
               disabled={!event.capabilities.setHarmony.allowed}
               onClick={() =>

@@ -52,6 +52,10 @@ footer {
   min-width: 8px;
   min-height: 8px;
 }
+.score-page img {
+  user-select: none;
+  touch-action: none;
+}
 .recovery-panel {
   padding: 12px 18px;
   background: white;
@@ -136,7 +140,6 @@ footer {
 }
 .pending {
   opacity: 0.6;
-  pointer-events: none;
 }
 aside {
   background: #fff;

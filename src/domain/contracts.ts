@@ -42,10 +42,17 @@ export type Command =
       octave: number;
     }
   | { kind: 'shiftPitch'; noteId: string; semitones: -12 | -1 | 1 | 12 }
+  | { kind: 'dragPitch'; noteId: string; steps: number }
+  | {
+      kind: 'setArticulation';
+      chordId: string;
+      articulation: 'accent' | 'staccato' | 'tenuto' | 'marcato';
+    }
+  | { kind: 'setSlur'; chordId: string; enabled: boolean }
   | {
       kind: 'setDuration';
       eventId: string;
-      denominator: 1 | 2 | 4 | 8 | 16 | 32 | 64;
+      denominator: 0.5 | 1 | 2 | 4 | 8 | 16 | 32 | 64;
       dots: 0 | 1 | 2;
     }
   | {
@@ -336,11 +343,29 @@ function validCommand(value: unknown): value is Command {
         exactKeys(value, ['kind', 'eventId', 'denominator', 'dots']) &&
         id(value.eventId) &&
         typeof value.denominator === 'number' &&
-        [1, 2, 4, 8, 16, 32, 64].includes(value.denominator) &&
+        [0.5, 1, 2, 4, 8, 16, 32, 64].includes(value.denominator) &&
         integer(value.dots, 0, 2)
       );
     case 'removeNote':
       return exactKeys(value, ['kind', 'noteId']) && id(value.noteId);
+    case 'dragPitch':
+      return (
+        exactKeys(value, ['kind', 'noteId', 'steps']) &&
+        id(value.noteId) &&
+        integer(value.steps, -28, 28)
+      );
+    case 'setArticulation':
+      return (
+        exactKeys(value, ['kind', 'chordId', 'articulation']) &&
+        id(value.chordId) &&
+        ['accent', 'staccato', 'tenuto', 'marcato'].includes(String(value.articulation))
+      );
+    case 'setSlur':
+      return (
+        exactKeys(value, ['kind', 'chordId', 'enabled']) &&
+        id(value.chordId) &&
+        typeof value.enabled === 'boolean'
+      );
     case 'setHarmony':
       return (
         exactKeys(value, ['kind', 'anchorId', 'text']) &&

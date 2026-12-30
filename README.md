@@ -20,6 +20,23 @@ Generate links with `new URLSearchParams({ url: sourceUrl })`, especially when t
 
 `file:///C:/Scores/exercise.mscz` is also recognized, but websites cannot automatically read arbitrary files on your computer. The editor explains this restriction and offers a picker for you to select the local score. No browser security settings need changing. URLs in query parameters are visible in browser history and the page request to its host; avoid embedding secrets. See [URL opening](docs/features/URL_OPEN.md) for details.
 
+## Score gestures and shortcuts
+
+Select a note on the score or in the event list. Text fields keep their normal typing behavior.
+
+| Input                                 | Action                                                                                  |
+| ------------------------------------- | --------------------------------------------------------------------------------------- |
+| Ctrl/Cmd + mouse wheel over the score | Zoom the score only, anchored at the pointer (50–200%)                                  |
+| Drag a note up/down                   | Snap pitch to native staff positions; release commits one undoable edit; Escape cancels |
+| Up / Down                             | Raise/lower the selected note by one semitone                                           |
+| Ctrl/Cmd + Up / Down                  | Raise/lower by an octave                                                                |
+| 1, 2, 3, 4, 5, 6, 7, 8                | 64th, 32nd, 16th, eighth, quarter, half, whole, breve                                   |
+| Period                                | Toggle one duration dot                                                                 |
+| Shift+V / Shift+S / Shift+N / Shift+O | Toggle accent / staccato / tenuto / marcato                                             |
+| S                                     | Add a slur to the following ordinary chord in the same voice                            |
+
+Duration changes use native rest filling and consumption, including safe cross-bar changes and trailing measure extension. They never overwrite another sounding note. Existing complex-notation protections still apply; tied continuations created by long durations can be undone or edited further in MuseScore Studio. The Inspector also provides articulation and slur controls. `Eb` and `E♭` are recognized as root **E, Flat** through native harmony parsing. See [interaction details](docs/features/INTERACTIONS.md).
+
 ## Supported scope
 
 The current engine accepts MuseScore schemas **4.50 and 4.70** and writes edited scores using 4.70. Advanced notation is preserved through the native engine with conservative edit restrictions: tied/tuplet/grace/microtonal and other complex events can be protected, and structural changes are blocked around linked excerpts, spanners, repeats or irregular measures. Unknown package resources restrict edited export. Embedded score images may be omitted from the sanitized preview. MuseScore 3, playback, blank-score creation and full desktop engraving controls are outside this release.

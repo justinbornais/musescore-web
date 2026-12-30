@@ -18,6 +18,8 @@ The editor now opens, renders, selects, edits and downloads native MuseScore sco
 
 The ten command families are set pitch, shift pitch, replace rest, add chord tone, remove note, change duration, edit chord symbol, edit lyric, insert measures and delete a measure range. All mutations use inspected native undo-aware primitives. Removing the final chord tone produces a same-duration rest. Duration expansion consumes only contiguous unannotated explicit rests and never overwrites a sounding neighbour. The score retains at least one measure.
 
+The subsequent [U04 interaction extension](features/INTERACTIONS.md) adds three native command families: staff-position pitch drag, articulation toggling and slur add/remove. Score-local pointer-anchored Ctrl/Cmd wheel zoom, retained-selection chromatic/octave arrows, duration keys 1–8, dot toggling and MuseScore articulation/slur shortcuts use the same real worker and native history. Breve and safe cross-bar duration expansion use native rest handling; trailing measure extension is restricted to ordinary scores without linked parts, spanners, repeats or irregular measures. Native harmony parsing exposes Eb/E♭ as root E, alter -1. Export verification additionally covers articulations, slur endpoints and native harmony roots through master and linked-part notation signatures. Native qualification now exercises 22 command cases in each of three worker lifecycles. Current application/browser results are recorded in PROGRESS.
+
 No-op input downloads remain byte-identical in their original format. An edited download is acknowledged as clean only after bytes for the matching frozen content token are offered. Download acknowledgment is not proof that the user saved the file to disk.
 
 ## Runtime and reproducible inputs
@@ -51,7 +53,7 @@ npx playwright test --project=chromium e2e/private-score.spec.ts
 Remove-Item Env:MUSESCORE_SMOKE_SCORE
 ```
 
-The private integration test specifically expects the supplied CBW score's 17 master measures. It edits a permitted note, downloads after independent reopen validation, invokes installed MuseScore Studio with distinct executable arguments to export the edited result, checks output exists and verifies the original input hash. It cleans its own temporary directory in `finally`. Set `MUSESCORE_DESKTOP` for a nondefault desktop executable. No private content, screenshots or generated exports belong in source control or CI artifacts.
+The two private integration tests specifically expect the supplied CBW score's 17 master measures and one linked part. They check permitted pitch editing and articulation/slur propagation to linked parts, exact notation-signature restoration after undo, independent export validation, installed MuseScore Studio reopen/export and unchanged original input hash. Each cleans its own temporary directory in `finally`. Set `MUSESCORE_DESKTOP` for a nondefault desktop executable. No private content, screenshots or generated exports belong in source control or CI artifacts.
 
 The browser suite also covers B-flat instrument written/sounding pitch and serialized native tonal spelling, protected microtonal controls with a byte-identical original download, and absence of foreign-origin requests during open/edit/download/recovery. All musical test material committed to this repository is an elementary authored exercise. Generated transposition/microtonal variants derive only from that exercise.
 

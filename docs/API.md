@@ -1,5 +1,7 @@
 # Internal API and contracts
 
+U04 adds `dragPitch(noteId, steps)`, `setArticulation(chordId, articulation)` (native toggle) and `setSlur(chordId, enabled)` commands. Duration denominator 0.5 denotes a breve; duration DTOs are reduced exact fractions, but meter numerator/denominator retain their spelling. Native selection is projected after mutations. Note projections include native staff half-space `dragStep`; events include articulation symbols and starting slur destinations; harmony includes parsed root step/alter; summary `notationSignature` verifies notes, timing, articulations, slurs and harmony roots on export. See [INTERACTIONS](features/INTERACTIONS.md).
+
 **Implementation update, 2026-12-30:** this API is now backed by the real native worker. Executable contracts live in `src/domain/contracts.ts`, `src/domain/dto.ts`, `src/engine/engine.worker.ts` and `engine/bridge/project_bridge.inc`. Summaries additionally include native style and linked-part signatures, measures include time signatures, hit candidates include their owning measure ID and exports identify writer schema. These derived fields support independent export verification and cross-measure selection. See [RELEASE_REPORT](RELEASE_REPORT.md); missing-component descriptions below are historical design context.
 
 No HTTP application API is planned. Static assets use normal HTTPS GETs. This file specifies a **new project-owned interface**, not an existing webmscore API. See [ENGINE](features/ENGINE.md) for binding work and [DATABASE](DATABASE.md) for DTOs.
