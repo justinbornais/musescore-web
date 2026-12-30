@@ -4,6 +4,8 @@ Planning date: 2026-12-29. A deployed React/Vite landing shell, partial contract
 
 Read [REQUIREMENTS](REQUIREMENTS.md) for scope, [ARCHITECTURE](ARCHITECTURE.md) for decisions, and [IMPLEMENTATION](IMPLEMENTATION.md) for ordered work. Start each implementation session with [AGENTS](../AGENTS.md) and [PROGRESS](PROGRESS.md).
 
+After the native Windows setup, resume with [the finishing plan](features/engine/FINISHING_PLAN.md). It maps the remaining 22 concrete RT/NE/APP tasks to the parent roadmap, starting with the actual engine compile and Qt worker issue, then all native edits, safe import/export and production editor integration. The installed toolchain and successful configure are recorded in [WINDOWS_SETUP](features/engine/WINDOWS_SETUP.md); they do not certify the engine runtime.
+
 | Document                                           | Owns                                                                                           |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | [REQUIREMENTS](REQUIREMENTS.md)                    | Product behavior, compatibility policy, acceptance criteria                                    |

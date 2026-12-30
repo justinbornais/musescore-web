@@ -2,7 +2,7 @@
 
 No HTTP application API is planned. Static assets use normal HTTPS GETs. This file specifies a **new project-owned interface**, not an existing webmscore API. See [ENGINE](features/ENGINE.md) for binding work and [DATABASE](DATABASE.md) for DTOs.
 
-Implementation detail packet: [native bridge/ABI](features/engine/BRIDGE.md), [command algorithms](features/engine/COMMANDS.md) and [worker/UI integration](features/engine/INTEGRATION.md). The existing TypeScript envelope validator is only a foundation, not full method validation.
+Implementation detail packet: [native bridge/ABI](features/engine/BRIDGE.md), [command algorithms](features/engine/COMMANDS.md) and [worker/UI integration](features/engine/INTEGRATION.md). Current TypeScript request validation covers envelope and method/command shape, but complete response DTO validation, text normalization and replay/session state remain unfinished. [APP01 and APP04](features/engine/EDITOR_IMPLEMENTATION.md) specify the remaining code steps.
 
 ## Worker protocol v1
 
@@ -34,20 +34,20 @@ type AppError = {
 
 Validate the envelope and each method's params in both EngineClient and worker. `unknown` is resolved into explicit unions in implementation, never passed unvalidated to native calls. Unknown methods/fields and wrong protocol fail INVALID_REQUEST. Native errors become bounded, sanitized AppErrors. No score text, file bytes or native stack traces in UI error details or remote logs.
 
-| Method       | Params                         | Result and contract                                                                                     |
-| ------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| initialize   | `{}`                           | EngineInfo: build ID, protocol, supported native schemas, font IDs, capabilities; no document           |
-| open         | `{name, format: 'mscx'         | 'mscz', bytes: ArrayBuffer}`                                                                            | DocumentSummary, compatibility report, first snapshot; revision 0; validate entire candidate before replacing old document |
-| snapshot     | `{}`                           | ScoreSummary, SelectionInfo, history availability, contentToken, capabilities; no full native graph     |
-| queryMeasure | `{measureId}`                  | Ordered events, notes, harmonies, lyric verses and staff metadata for inspector and keyboard navigation |
-| hitTest      | `{page, x, y, layoutRevision}` | Ordered candidates `{id,kind,label,bounds}`; coordinates in engine page units                           |
-| select       | `{id: string                   | null}`                                                                                                  | SelectionInfo; selection does not alter content revision                                                                   |
-| execute      | `{command: Command}`           | CommandResult: new contentToken, changedMeasureIds, selection, capability updates, history availability |
-| undo / redo  | `{}`                           | Same as CommandResult; no available history returns NO_HISTORY                                          |
-| layout       | `{}`                           | LayoutSummary with page sizes, layoutRevision and content revision                                      |
-| renderPage   | `{page, layoutRevision}`       | SVG string and page bounds; stale layout fails STALE_LAYOUT                                             |
-| export       | `{format: 'mscz'               | 'mscx'}`                                                                                                | `{bytes, filename, mime, contentToken, warnings}` for frozen revision; no mutation                                         |
-| close        | `{}`                           | Releases document, history, virtual files, native allocations; idempotent                               |
+| Method       | Params                                                 | Result and contract                                                                                         |
+| ------------ | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| initialize   | `{}`                                                   | EngineInfo: build ID, protocol, supported native schemas, font IDs, capabilities; no document               |
+| open         | `{name, format: 'mscx' \| 'mscz', bytes: ArrayBuffer}` | DocumentSummary, compatibility report and first snapshot; revision 0; validate candidate before replacement |
+| snapshot     | `{}`                                                   | ScoreSummary, SelectionInfo, history availability, contentToken, capabilities; no full native graph         |
+| queryMeasure | `{measureId}`                                          | Ordered events, notes, harmonies, lyric verses and staff metadata for inspector and keyboard navigation     |
+| hitTest      | `{page, x, y, layoutRevision}`                         | Ordered candidates `{id,kind,label,bounds}`; coordinates in engine page units                               |
+| select       | `{id: string \| null}`                                 | SelectionInfo; selection does not alter content revision                                                    |
+| execute      | `{command: Command}`                                   | CommandResult: new contentToken, changedMeasureIds, selection, capability updates, history availability     |
+| undo / redo  | `{}`                                                   | Same as CommandResult; no available history returns NO_HISTORY                                              |
+| layout       | `{}`                                                   | LayoutSummary with page sizes, layoutRevision and content revision                                          |
+| renderPage   | `{page, layoutRevision}`                               | SVG string and page bounds; stale layout fails STALE_LAYOUT                                                 |
+| export       | `{format: 'mscz' \| 'mscx'}`                           | `{bytes, filename, mime, contentToken, warnings}` for frozen revision; no mutation                          |
+| close        | `{}`                                                   | Releases document, history, virtual files, native allocations; idempotent                                   |
 
 All method payload names are normative; map the binding implementation to them rather than exposing upstream internals.
 
@@ -55,18 +55,18 @@ All method payload names are normative; map the binding implementation to them r
 
 Every mutation, including undo/redo, and every export requires `expectedRevision` matching the live revision. Export validates the same frozen revision natively before serialization. Increment revision once per successful content change, never on rejected/no-op commands. `contentToken` identifies a history state independently of monotonic revision; undo may return to a previously exported token. IDs are opaque, scoped to session and current revision. A command result supplies fresh selection IDs; after any edit the UI discards all cached element DTOs.
 
-| Command kind   | Required fields                                       | Validation                                                                                                                                                        |
-| -------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| setPitch       | `noteId, step: 'A'..'G', alter: -2..2, octave: -1..9` | Derived sounding MIDI 0..127; ordinary pitched note and safe relations only                                                                                       |
-| shiftPitch     | `noteId, semitones: -12                               | -1                                                                                                                                                                | 1                                                             | 12`    | Engine spelling policy; no out-of-range result                      |
-| setDuration    | `eventId, denominator: 1                              | 2                                                                                                                                                                 | 4                                                             | 8      | 16                                                                  | 32  | 64, dots: 0 | 1   | 2`  | Measure capacity and safe rest-span rules in EDITING |
-| replaceRest    | `restId, step, alter, octave`                         | Same duration; only ordinary explicit rest                                                                                                                        |
-| addChordTone   | `chordId, step, alter, octave`                        | No duplicate pitch/spelling conflict; same event duration                                                                                                         |
-| removeNote     | `noteId`                                              | Last tone becomes equal-duration rest                                                                                                                             |
-| setHarmony     | `anchorId, text`                                      | Explicit harmony ID edits that item; chord/rest event ID adds only when unambiguous; plain text <=256 Unicode scalar values; empty removes selected existing item |
-| setLyric       | `chordId, verse: 1..8, text, syllabic: 'single'       | 'begin'                                                                                                                                                           | 'middle'                                                      | 'end'` | Plain text <=1024 scalars; ordinary chord; empty removes verse item |
-| insertMeasures | `beforeMeasureId: string                              | null, count: 1..32`                                                                                                                                               | Null appends; score-wide; safe boundary and total size limits |
-| deleteMeasures | `firstMeasureId, lastMeasureId`                       | Inclusive contiguous score-wide range; at least one measure remains                                                                                               |
+| Command kind   | Required fields                                                                  | Validation                                                                                                                                                        |
+| -------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| setPitch       | `noteId, step: 'A'..'G', alter: -2..2, octave: -1..9`                            | Derived sounding MIDI 0..127; ordinary pitched note and safe relations only                                                                                       |
+| shiftPitch     | `noteId, semitones: -12 \| -1 \| 1 \| 12`                                        | Native spelling policy; no out-of-range result                                                                                                                    |
+| setDuration    | `eventId, denominator: 1 \| 2 \| 4 \| 8 \| 16 \| 32 \| 64, dots: 0 \| 1 \| 2`    | Measure capacity and safe rest-span rules in EDITING                                                                                                              |
+| replaceRest    | `restId, step, alter, octave`                                                    | Same duration; only ordinary explicit rest                                                                                                                        |
+| addChordTone   | `chordId, step, alter, octave`                                                   | No duplicate pitch/spelling conflict; same event duration                                                                                                         |
+| removeNote     | `noteId`                                                                         | Last tone becomes equal-duration rest                                                                                                                             |
+| setHarmony     | `anchorId, text`                                                                 | Explicit harmony ID edits that item; chord/rest event ID adds only when unambiguous; plain text <=256 Unicode scalar values; empty removes selected existing item |
+| setLyric       | `chordId, verse: 1..8, text, syllabic: 'single' \| 'begin' \| 'middle' \| 'end'` | Plain text <=1024 Unicode scalars; ordinary chord; empty removes verse item                                                                                       |
+| insertMeasures | `beforeMeasureId: string \| null, count: 1..32`                                  | Null appends; score-wide; safe boundary and total size limits                                                                                                     |
+| deleteMeasures | `firstMeasureId, lastMeasureId`                                                  | Inclusive contiguous score-wide range; at least one measure remains                                                                                               |
 
 Pitch, duration, harmony, lyric and measure semantics belong exclusively to [EDITING](features/EDITING.md). Text CRLF becomes LF; reject NUL and controls except LF/TAB for lyrics; chord symbols cannot contain line breaks. Do not HTML-decode plain text. Normalize neither spelling nor Unicode content silently. Rich native text is protected until a safe text-preserving editing path is verified.
 

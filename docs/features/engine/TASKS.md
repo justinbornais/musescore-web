@@ -1,6 +1,6 @@
 # Browser engine execution plan
 
-These subtasks expand the existing roadmap, not a second competing roadmap. Read [overview](README.md). All are PENDING; documentation is not proof of completion. Native tasks require source/C++/engraving expertise. Each DONE record in PROGRESS must link changed files, exact checks, measured results and any unresolved restrictions. Dependencies below refer to these EB IDs unless a top-level task is named.
+These subtasks expand the existing roadmap, not a second competing roadmap. Read [overview](README.md) and the current [FINISHING_PLAN](FINISHING_PLAN.md). EB01/EB02 have partial Windows setup/configure evidence; no EB task has passed its complete native acceptance gate. The RT/NE/APP packets refine the remaining code steps and map back to these IDs. Native tasks require source/C++/engraving expertise. Each DONE record in PROGRESS must link changed files, exact checks, measured results and any unresolved restrictions. Dependencies below refer to these EB IDs unless a top-level task is named.
 
 ## EB01 — Freeze reproducible source/build inputs (E01)
 
@@ -8,7 +8,7 @@ These subtasks expand the existing roadmap, not a second competing roadmap. Read
 - **Dependencies:** I01 and I02 foundation; owner GPL/4.x decisions already confirmed.
 - **References:** [BUILD](BUILD.md), upstream.lock, TROUBLESHOOTING.
 - **Affected components:** engine build driver/image/lock/patch series.
-- **Instructions:** Fetch immutable source and recursive submodules, verify every revision, freeze Linux image and compiler/Qt inputs, separate source/setup/configure/build stages, add strict failure propagation. Keep generated inputs ignored. Record toolchain download checksums and rebuild offscreen plugin where required. No silent toolchain version substitutions.
+- **Instructions:** Use the approved native Windows scripts and matching Windows Qt host kit, or a separately pinned Linux CI environment; Docker/WSL are not local prerequisites. Fetch immutable source and recursive submodules, verify every revision, freeze compiler/Qt inputs, separate source/setup/configure/build stages, add strict failure propagation. Keep generated inputs ignored. Record toolchain download checksums and rebuild offscreen plugin where required. RT01–RT05 identify remaining compile, Qt library patch/probe and provenance work. No silent toolchain version substitutions.
 - **Testing:** Empty-workspace setup succeeds; wrong commit/checksum, missing submodule, failed configure and wrong Qt kit fail deterministically.
 - **Acceptance:** Another developer/CI runner reproduces source/toolchain preparation from checked-in instructions with no reliance on personal temp files; manifest inputs are explicit.
 

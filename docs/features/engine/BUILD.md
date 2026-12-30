@@ -2,6 +2,8 @@
 
 Prerequisites: [packet overview](README.md), project [ENGINE](../ENGINE.md), [candidate lock](../../../engine/upstream.lock.json). This is a reproducible-build specification; no complete native engine build has validated the candidate recipe yet. A native [Windows toolchain setup](WINDOWS_SETUP.md) is now installed and has passed compiler/Qt XML smoke checks; that does not satisfy the engine proof gate.
 
+Current implementation runbook: [RUNTIME_PORT](RUNTIME_PORT.md). RT01 gives the actual next compiler command, RT02 owns the QtCore timer/library rebuild proof, and RT03–RT05 own module-worker loading, native baseline service tests and reproducible packaging. [FINISHING_PLAN](FINISHING_PLAN.md) connects these tasks to the native/editor work.
+
 ## Observed build facts
 
 `web/CMakeLists.txt` selects C++17 and CMake >=3.22, sets `MUSE_THREADS_SUPPORT OFF`, `MUSE_CONFIGURATION_IS_WEB ON`, `MUSE_WEB_LIB ON`, and enables actions/draw/audio while disabling network, extensions and UI/QML modules. Some project/notation facilities are wired despite ordinary module options being off; do not infer absence of editing classes from those flags. Its current target excludes the regular unit-test harness. `web/Makefile` sets Qt host/target paths, configures Ninja release/debug output and copies generated files into `web-public`. It uses semicolon-separated shell steps: a later successful move must not conceal an earlier configure/build failure.

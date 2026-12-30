@@ -4,6 +4,8 @@ Implementation was authorized after planning, but the initial attempt stopped du
 
 ## Phase 0 — foundation
 
+Current execution overlay: [FINISHING_PLAN](features/engine/FINISHING_PLAN.md) expands the remaining work after Windows setup into RT01–RT05, NE01–NE08 and APP01–APP09. Use its dependency map and code-level steps with the original acceptance criteria below. I01 is complete; I02 is partial; E01 has installed tooling/configure evidence but no compiled/qualified engine. RT04 is a trusted-fixture harness before F01; production file opening still requires admission and E03 sign-off.
+
 ### I01 — Initialize application/tooling
 
 - **Objective:** Create the smallest typed development/build/test foundation after implementation is authorized.

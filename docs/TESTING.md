@@ -1,8 +1,8 @@
 # Testing and validation
 
-No browser application tests have run. The repository has partial tooling and native process diagnostics. Future validation must prove native correctness, not merely successful rendering. Every implementation task specifies focused checks; this file owns the shared test strategy.
+No real-browser editor/native-engine tests have run. The repository has a tested jsdom landing shell, contract/state/helper tests, native process diagnostics and a Qt XML/SVG WASM compiler smoke. Future validation must prove native correctness, not merely successful rendering. Every implementation task specifies focused checks; this file owns the shared test strategy. The current [finishing plan](features/engine/FINISHING_PLAN.md) supplies task-specific missing test obligations.
 
-Current tooling evidence: `npm run check` passes TypeScript checking and 7 diagnostic/contract tests, and `npm run build` emits the landing shell. `npm run diagnose:score -- "path to MuseScore4.exe" "path to score.mscz"` performs a temporary desktop MSCX export and source checksum comparison. It passes for the supplied local score. This is not browser/native editing coverage or edited native round-trip certification. The [browser engine packet](features/engine/README.md) defines the next executable proofs. Keep the private score outside repository fixtures/CI.
+Current tooling evidence: `npm run check` passes TypeScript, lint, formatting and 13 jsdom/contract/state/helper tests; `npm run build` emits the landing shell. `engine/build/verify-windows.ps1` builds/runs the Qt XML/SVG WASM smoke and checks host tools/offscreen installation; `configure-windows.ps1` configures the native candidate but does not compile it. `npm run diagnose:score -- "path to MuseScore4.exe" "path to score.mscz"` performs a temporary desktop MSCX export and source checksum comparison. It passes for the supplied local score. None of these is browser/native editing coverage or edited native round-trip certification. Keep the private score outside repository fixtures/CI.
 
 ## Layers
 
@@ -60,7 +60,7 @@ Audit network during open/edit/export/recovery: score-bearing requests must be z
 
 Use ENGINE's reference workload and record measured cold/warm times, edit p95, selection p95, page-cache memory, repeated open/close trend and peak process footprint. Test production build, not Vite development timings. Hard-limit scores must fail gracefully even if not interactive. Do not mark performance passed on estimates.
 
-Existing `npm run check` runs typecheck and helper tests and `npm run build` validates shell bundling. Add lint/UI checks in I01; future `npm run test:engine` and `npm run test:e2e` must run real integration/browser suites and do not exist yet. CI on PR: fast checks/build, real worker smoke tests and adversarial limits. Full certified corpus, browser/desktop oracle and benchmarks are release gates and required after engine/font/serialization changes. Upload only safe authored fixture artifacts.
+Existing `npm run check` runs typecheck/lint/format and shell/contract/state/helper tests; `npm run build` validates shell bundling. Future `npm run test:engine` and `npm run test:e2e` must run real integration/browser suites and do not exist yet. APP03/APP09 specify their implementation and CI integration. CI on PR must eventually include fast checks/build, real worker smoke tests and adversarial limits. Full certified corpus, browser/desktop oracle and benchmarks are release gates and required after engine/font/serialization changes. Upload only safe authored fixture artifacts.
 
 ## Engine proof fixture catalogue
 

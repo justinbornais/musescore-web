@@ -4,6 +4,8 @@ Investigation: 2026-12-29 America/Toronto (2026-12-30 UTC). Read with [PROGRESS]
 
 ## What went wrong
 
+Current checkpoint update: the missing local-toolchain issue described historically below is resolved by [WINDOWS_SETUP](features/engine/WINDOWS_SETUP.md). Engine configure/generate passes; full engine compilation, Qt application/worker lifecycle, bridge and editor remain unproven. Follow [FINISHING_PLAN](features/engine/FINISHING_PLAN.md) for current executable next tasks rather than reinstalling Docker/WSL or repeating the old source-inspection-only path.
+
 The first implementation attempt stopped during foundation setup. That gap has since been partially repaired: package metadata/dependencies, Vite build and dev configuration, a responsive “engine unavailable” shell, foundational protocol types and tests now exist. There is still no file-open flow, worker, engine bridge or score editor. Installing and building the shell does not complete I01/I02 or E01.
 
 The reported native export failure was not reproduced with a correct argument-vector invocation. The earlier PowerShell `Start-Process -ArgumentList` call passed paths containing spaces, parentheses and a semicolon without preserving executable argument boundaries. PowerShell joins ArgumentList into a command line. Incorrect quoting is the likely cause of that attempt's exit 1320; the numerical code alone does not establish a format or parser error. It has not been mapped to a documented MuseScore error. Use a process API that escapes an argument array with `shell: false`, and wait for exit. A GUI executable invoked indirectly can return control before output is available, so an empty immediate output check is also insufficient.

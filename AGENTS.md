@@ -8,6 +8,8 @@ Read [docs/README.md](docs/README.md), [docs/REQUIREMENTS.md](docs/REQUIREMENTS.
 
 ## Mandatory workflow
 
+Resume after the Windows setup milestone using [FINISHING_PLAN](docs/features/engine/FINISHING_PLAN.md). Its RT/NE/APP tasks refine the existing roadmap with current source gaps, file responsibilities and evidence gates. The toolchain and engine CMake configuration are available; do not repeat historical claims that Docker/WSL or emcc installation is the next blocker. Read [RUNTIME_PORT](docs/features/engine/RUNTIME_PORT.md) for the unproven engine compile/Qt worker lifecycle, then load only the next task's native/frontend detail. Keep documentation-only changes separate from implementation evidence.
+
 1. Pick the next unblocked task from IMPLEMENTATION. Confirm dependencies are complete using evidence in PROGRESS; do not trust a checkbox alone. Work incrementally, one reviewable task at a time.
 2. Read applicable feature contracts and task acceptance criteria before editing. Record task as in progress. Do not implement unrelated features or skip the engine feasibility gate to build an impressive UI.
 3. Follow the documented architecture. The native engine owns the score graph, musical invariants, editing transactions and native writer. React holds read-only projections. All heavy score operations run in a worker.

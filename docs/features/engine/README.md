@@ -4,6 +4,8 @@ Date: 2026-12-29. Status: detailed implementation design, not compiled or certif
 
 ## Reading map
 
+Start the next implementation session at [FINISHING_PLAN](FINISHING_PLAN.md). Its [runtime port](RUNTIME_PORT.md), [native implementation](NATIVE_IMPLEMENTATION.md) and [editor implementation](EDITOR_IMPLEMENTATION.md) packets give current file-level tasks and tests without duplicating the normative ABI/musical algorithms below.
+
 | Implementing                                             | Read                              |
 | -------------------------------------------------------- | --------------------------------- |
 | Acquire/build/package WASM                               | [BUILD](BUILD.md)                 |
