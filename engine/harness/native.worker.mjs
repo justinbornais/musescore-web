@@ -182,7 +182,7 @@ onmessage = async ({ data }) => {
       run(
         'setHarmony',
         (m) => ({ kind: 'setHarmony', anchorId: m.events[0].id, text: 'C7' }),
-        (m) => m.events[0].harmonies.length === 1,
+        (m) => m.events[0].harmonies[0]?.plainText === 'C7',
       );
       run(
         'setLyric',

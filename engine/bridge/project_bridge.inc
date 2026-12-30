@@ -147,7 +147,7 @@ static QString musicalSignature(Score* score) {
                 stream << quint32(track) << qint64(segment->tick().numerator()) << qint64(segment->tick().denominator()) << qint64(event->actualTicks().numerator()) << qint64(event->actualTicks().denominator()) << item->isChord();
                 if(item->isChord())for(auto* note:toChord(item)->notes())stream << note->pitch() << note->tpc1() << note->tpc2() << bool(note->tieFor()) << bool(note->tieBack());
                 for(auto* lyric:event->lyrics())stream << lyric->verse() << lyric->plainText().toQString() << int(lyric->syllabic()) << qint64(lyric->ticks().numerator()) << qint64(lyric->ticks().denominator());
-                for(auto* annotation:segment->annotations())if(annotation->isHarmony()&&annotation->track()==track)stream << toHarmony(annotation)->plainText().toQString();
+                for(auto* annotation:segment->annotations())if(annotation->isHarmony()&&annotation->track()==track)stream << toHarmony(annotation)->harmonyName().toQString();
             }
         }
     }
@@ -205,7 +205,7 @@ static QJsonObject measureView(Measure* measure) {
                 {"plainText", lyric->plainText().toQString()}, {"syllabic", int(lyric->syllabic())}, {"hasMelisma", lyric->ticks() != Fraction(0, 1)}, {"bounds", bounds(lyric)}});
             for (auto* annotation : segment->annotations()) if (annotation->isHarmony() && annotation->track() == track) {
                 auto* harmony = toHarmony(annotation);
-                harmonies.append(QJsonObject{{"id", id(harmony)}, {"plainText", harmony->plainText().toQString()}, {"bounds", bounds(harmony)}});
+                harmonies.append(QJsonObject{{"id", id(harmony)}, {"plainText", harmony->harmonyName().toQString()}, {"bounds", bounds(harmony)}});
             }
             events.append(QJsonObject{{"id", id(event)}, {"measureId", id(measure)}, {"staffId", QString("staff:%1").arg(track / 4)},
                 {"voice", int(track % 4)}, {"kind", item->isChord() ? "chord" : "rest"},
@@ -375,11 +375,11 @@ static WasmRes execute(const QJsonObject& request, const QJsonObject& command) {
         if (item->isHarmony()) {
             auto* harmony = toHarmony(item);
             if (!plain(harmony)) return error(request, "UNSAFE_EDIT", "Formatted chord symbols are protected.");
-            if (harmony->plainText() == text) return reply(request, changed(false));
-            apply = [=] { if (text.empty()) score->undoRemoveElement(harmony); else harmony->undoChangeProperty(Pid::TEXT, text); };
+            if (harmony->harmonyName() == text) return reply(request, changed(false));
+            apply = [=] { if (text.empty()) score->undoRemoveElement(harmony); else { auto* replacement=harmony->clone(); replacement->setPlainText(text); replacement->setHarmony(text); score->undoChangeElement(harmony,replacement); } };
         } else if (event && !text.empty()) {
             for (auto* annotation : event->segment()->annotations()) if (annotation->isHarmony() && annotation->track() == event->track()) return error(request, "UNSAFE_EDIT", "Select the existing chord symbol explicitly.");
-            apply = [=] { auto* harmony = Factory::createHarmony(event->segment()); harmony->setParent(event->segment()); harmony->setTrack(event->track()); harmony->setHarmony(text); score->undoAddElement(harmony); };
+            apply = [=] { auto* harmony = Factory::createHarmony(event->segment()); harmony->setParent(event->segment()); harmony->setTrack(event->track()); harmony->setPlainText(text); harmony->setHarmony(text); score->undoAddElement(harmony); };
         } else return error(request, "INVALID_ELEMENT", "Select a chord-symbol anchor.");
     } else if (kind == "setLyric") {
         if (!item || !item->isChord() || !exact(command, {"kind", "chordId", "verse", "text", "syllabic"}) || !integer(command["verse"], 1, 8) || !validText(command["text"], 1024, true))
