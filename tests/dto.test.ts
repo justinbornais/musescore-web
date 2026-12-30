@@ -60,6 +60,10 @@ describe('worker result contracts', () => {
     expect(isSnapshot({ ...snapshot, canUndo: 'false' })).toBe(false);
     expect(isSnapshot({ ...snapshot, contentToken: '' })).toBe(false);
     expect(isSnapshot({ ...snapshot, score: { ...score, measureIds: [] } })).toBe(false);
+    expect(isSnapshot({ ...snapshot, score: { ...score, styleSignature: 'invalid' } })).toBe(false);
+    expect(
+      isSnapshot({ ...snapshot, score: { ...score, linkedPartSignatures: ['invalid'] } }),
+    ).toBe(false);
   });
   it('rejects out-of-range pitch and nonfinite native page geometry', () => {
     const note = {

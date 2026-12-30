@@ -201,6 +201,10 @@ async function execute(request: EngineRequest): Promise<unknown> {
       filename: `${gateway.name.replace(/\.(mscz|mscx)$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/gu, '_')}-edited.${format}`,
       mime: 'application/octet-stream',
       contentToken: current.contentToken,
+      writerSchema:
+        current.contentToken === originalToken && format === gateway.format
+          ? gateway.schema
+          : '4.70',
       warnings: gateway.schema === '4.70' ? [] : ['Edited output uses MuseScore schema 4.70.'],
     };
   }

@@ -22,6 +22,16 @@ function packageBytes(entries: Record<string, Uint8Array> = {}, main = 'score.ms
 }
 
 describe('native file admission and packaging', () => {
+  it('bounds master staff and measure counts before entering native code', () => {
+    const score = (content: string) =>
+      buffer(strToU8(`<museScore version="4.70"><Score>${content}</Score></museScore>`));
+    expect(() => FileGateway.admit('large.mscx', score('<Staff/>'.repeat(33)))).toThrow(
+      /too many master staves/,
+    );
+    expect(() =>
+      FileGateway.admit('large.mscx', score(`<Staff>${'<Measure/>'.repeat(2001)}</Staff>`)),
+    ).toThrow(/too many master measures/);
+  });
   it('admits bounded UTF-8 XML and retains an immutable original', () => {
     const bytes = strToU8(exercise),
       original = buffer(bytes);

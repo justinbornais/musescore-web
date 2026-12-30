@@ -195,6 +195,7 @@ interface XmlInfo {
   schema: string;
   roots: string[];
   imagePaths: string[];
+  masterMeasures: number[];
 }
 function xml(bytes: Uint8Array): XmlInfo {
   if (bytes.length > INPUT_LIMITS.maxRootXmlBytes)
@@ -205,7 +206,7 @@ function xml(bytes: Uint8Array): XmlInfo {
   } catch {
     return fail('INVALID_XML', 'Score XML must be valid UTF-8.');
   }
-  const info: XmlInfo = { root: '', schema: '', roots: [], imagePaths: [] };
+  const info: XmlInfo = { root: '', schema: '', roots: [], imagePaths: [], masterMeasures: [] };
   let depth = 0,
     nodes = 0;
   const stack: string[] = [];
@@ -225,6 +226,27 @@ function xml(bytes: Uint8Array): XmlInfo {
     if (++depth > INPUT_LIMITS.maxXmlDepth || ++nodes > INPUT_LIMITS.maxXmlNodes)
       fail('DOCUMENT_LIMIT', 'XML structure exceeds its limits.');
     stack.push(tag.name);
+    if (
+      stack.length === 3 &&
+      stack[0] === 'museScore' &&
+      stack[1] === 'Score' &&
+      tag.name === 'Staff'
+    ) {
+      info.masterMeasures.push(0);
+      if (info.masterMeasures.length > INPUT_LIMITS.maxStaves)
+        fail('DOCUMENT_LIMIT', 'The score has too many master staves.');
+    }
+    if (
+      stack.length === 4 &&
+      stack[1] === 'Score' &&
+      stack[2] === 'Staff' &&
+      tag.name === 'Measure'
+    ) {
+      const index = info.masterMeasures.length - 1;
+      info.masterMeasures[index] = (info.masterMeasures[index] ?? 0) + 1;
+      if ((info.masterMeasures[index] ?? 0) > INPUT_LIMITS.maxMeasures)
+        fail('DOCUMENT_LIMIT', 'The score has too many master measures.');
+    }
     if (depth === 1) {
       info.root = tag.name;
       info.schema = String(tag.attributes.version ?? '');

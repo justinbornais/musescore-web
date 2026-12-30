@@ -48,12 +48,15 @@ export interface EventView {
   capabilities: Capabilities;
 }
 export interface MeasureView {
+  timeSignature?: Rational;
   id: string;
   displayNumber: string;
   actualDuration: Rational;
   events: EventView[];
 }
 export interface ScoreSummary {
+  styleSignature?: string;
+  linkedPartSignatures?: string[];
   title: string;
   measureIds: string[];
   parts: { id: string; name: string; staffIds: string[] }[];
@@ -134,6 +137,7 @@ export interface OpenResult {
   };
 }
 export interface ExportResult {
+  writerSchema?: string;
   bytes: ArrayBuffer;
   filename: string;
   mime: 'application/octet-stream';
@@ -147,7 +151,7 @@ export interface MethodResults {
   queryMeasure: MeasureView;
   hitTest: {
     layoutRevision: number;
-    candidates: { id: string; kind: string; label: string; bounds: Bounds }[];
+    candidates: { id: string; measureId?: string; kind: string; label: string; bounds: Bounds }[];
   };
   select: SelectionInfo | null;
   execute: CommandResult;
@@ -265,11 +269,20 @@ export const isMeasure = (value: unknown): value is MeasureView =>
   id(value.id) &&
   text(value.displayNumber, 128) &&
   fraction(value.actualDuration) &&
+  (value.timeSignature === undefined || fraction(value.timeSignature)) &&
   value.actualDuration.numerator > 0 &&
   array(value.events, isEvent, 32768);
 export function isScore(value: unknown): value is ScoreSummary {
   if (
     !object(value) ||
+    (value.styleSignature !== undefined &&
+      (typeof value.styleSignature !== 'string' || !/^[a-f0-9]{64}$/.test(value.styleSignature))) ||
+    (value.linkedPartSignatures !== undefined &&
+      !array(
+        value.linkedPartSignatures,
+        (item): item is string => typeof item === 'string' && /^[a-f0-9]{64}$/.test(item),
+        32,
+      )) ||
     !text(value.title) ||
     !array(value.measureIds, id, 2000) ||
     !value.measureIds.length
@@ -406,6 +419,9 @@ export const resultGuards: { [M in Method]: (value: unknown) => value is MethodR
       (candidate): candidate is MethodResults['hitTest']['candidates'][number] =>
         object(candidate) &&
         id(candidate.id) &&
+        (candidate.measureId === undefined ||
+          candidate.measureId === '' ||
+          id(candidate.measureId)) &&
         text(candidate.kind, 64) &&
         text(candidate.label, 1024) &&
         isBounds(candidate.bounds),
