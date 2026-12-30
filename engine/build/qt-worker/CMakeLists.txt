@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.22)
+project(musescore_web_qt_worker LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(Qt6 6.10.2 EXACT REQUIRED COMPONENTS Core CorePrivate)
+add_library(worker-core OBJECT "${PATCHED_SOURCE}/qwasmsuspendresumecontrol.cpp")
+target_compile_definitions(worker-core PRIVATE QT_BUILD_CORE_LIB QT_NO_DEBUG)
+target_include_directories(worker-core PRIVATE "${QT_WASM_SOURCE}")
+target_link_libraries(worker-core PRIVATE Qt6::Core Qt6::CorePrivate)

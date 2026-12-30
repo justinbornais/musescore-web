@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.22)
+project(qt_worker_probe LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(Qt6 6.10.2 EXACT REQUIRED COMPONENTS Core Gui CorePrivate GuiPrivate)
+add_executable(qt-worker-probe main.cpp)
+target_link_libraries(qt-worker-probe PRIVATE Qt6::Core Qt6::Gui)
+target_link_options(qt-worker-probe PRIVATE --bind --no-entry -sEXPORT_ES6=1 -sMODULARIZE=1 -sENVIRONMENT=worker -sALLOW_MEMORY_GROWTH=1)
+set_target_properties(qt-worker-probe PROPERTIES SUFFIX ".mjs")

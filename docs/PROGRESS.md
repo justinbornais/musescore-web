@@ -4,6 +4,12 @@ Updated: 2026-12-30. This file records actual work; the roadmap is not a complet
 
 ## Current documentation checkpoint (2026-12-30)
 
+## Qt worker runtime experiment (2026-12-30)
+
+Implemented and exercised `engine/build/rebuild-qt-worker-windows.ps1`: checksum-pins Qt 6.10.2's timer translation unit, changes its two window timer receivers to the actual global, recompiles that translation unit against the exact installed private/configuration headers, copies the complete matching kit to `wasm_worker`, and reconstructs only the affected QtCore archive member with llvm-ar. Source/object/archive hashes are recorded beside the copied kit. This tested alternative to a full Qt rebuild preserves all other archive members, Qt libraries, headers and offscreen plugin from the same ABI set; the original kit is untouched. Source/build/install paths are distinct. A full clean Qt rebuild and cross-browser release qualification remain release obligations.
+
+The real `engine/probes/qt-worker` QGuiApplication probe and `engine/tests/qt-worker-browser.mjs` pass three startup/fire/cancel/disposal cycles in Chrome 159.0.8154.108 dedicated module workers with no window/document alias. Counts are exactly one scheduled callback and zero canceled/late callbacks per cycle. The harness uses a local static origin, Chrome DevTools pipe, isolated temporary browser profile and cleanup. This establishes Chromium timer behavior, not Firefox/WebKit/Safari or complete MuseScore editing qualification. Further native-engine/browser integration remains in progress.
+
 - Added [RELEASE_COMPLETION](RELEASE_COMPLETION.md): twelve dependency-aware completion tasks mapping the existing RT/NE/APP roadmap to the actual remaining native runtime, API, file safety, editor UI, recovery, qualification and Pages publication work. Each task names objective, dependencies, references, affected components, implementation steps, tests and acceptance.
 - Added [API_COMPLETION](features/engine/API_COMPLETION.md): all thirteen missing worker method implementations, concrete result compositions, all ten native command paths, native ABI/ownership validation, replay/watchdog behavior and the existing reducer's race/export-token repairs.
 - Documented the real landing enablement contract and production artifact acquisition/verification, same-origin loader, source/notices, fresh-runner CI, exact-dist smoke and rollback. No additional owner clarification is required for the approved browser-only feature scope.
