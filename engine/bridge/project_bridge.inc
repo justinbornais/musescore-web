@@ -20,6 +20,11 @@
 #include "engraving/dom/page.h"
 #include "engraving/dom/pitchspelling.h"
 #include "engraving/dom/accidental.h"
+#include "engraving/dom/articulation.h"
+#include "engraving/dom/slur.h"
+#include "engraving/dom/stafftype.h"
+#include "engraving/dom/utils.h"
+#include "engraving/types/symnames.h"
 #include "engraving/editing/editdata.h"
 #include "engraving/editing/transpose.h"
 #include "engraving/dom/factory.h"
@@ -36,7 +41,6 @@ struct Context {
     int layoutRevision = 1;
     uint32_t ordinal = 0;
     QString token = "initial";
-    QString selected;
     std::vector<QString> tokens { "initial" };
     uint32_t nextToken = 0;
     size_t baselineBytes = 0;
@@ -47,8 +51,9 @@ static std::unique_ptr<Context> context;
 static uint32_t nextHandle = 0;
 static uint32_t handle = 0;
 static WasmRes json(const QJsonObject& value) { return WasmRes(QJsonDocument(value).toJson(QJsonDocument::Compact)); }
-static QJsonObject fraction(const Fraction& value) {
-    return {{"numerator", double(value.numerator())}, {"denominator", double(value.denominator())}};
+static QJsonObject fraction(const Fraction& value,bool canonical=true) {
+    const auto result=canonical?value.reduced():value;
+    return {{"numerator", double(result.numerator())}, {"denominator", double(result.denominator())}};
 }
 static QString id(EngravingItem* item) {
     auto existing = context->reverse.find(item);
@@ -66,7 +71,7 @@ static QJsonObject capabilities(EngravingItem* target = nullptr) {
     QJsonObject commands;
     auto* event = target && target->isNote() ? toNote(target)->chord() : target && target->isChordRest() ? toChordRest(target) : nullptr;
     const bool permitted = !event || safeEvent(event);
-    for (const auto* kind : {"setPitch", "shiftPitch", "setDuration", "replaceRest", "addChordTone", "removeNote", "setHarmony", "setLyric", "insertMeasures", "deleteMeasures"}) commands[kind] = permitted ? QJsonObject{{"allowed", true}} : denied();
+    for (const auto* kind : {"setPitch", "shiftPitch", "dragPitch", "setArticulation", "setSlur", "setDuration", "replaceRest", "addChordTone", "removeNote", "setHarmony", "setLyric", "insertMeasures", "deleteMeasures"}) commands[kind] = permitted ? QJsonObject{{"allowed", true}} : denied();
     if (!context->score->spanner().empty() || !context->score->excerpts().empty()) { commands["insertMeasures"] = denied(); commands["deleteMeasures"] = denied(); }
     if(!target)for(auto* measure=context->score->firstMeasure();measure;measure=measure->nextMeasure())if(measure->ticks()!=measure->timesig()||measure->repeatStart()||measure->repeatEnd()){commands["insertMeasures"]=denied();commands["deleteMeasures"]=denied();break;}
     commands["exportMscz"] = QJsonObject{{"allowed", true}}; commands["exportMscx"] = QJsonObject{{"allowed", true}};
@@ -115,13 +120,18 @@ static bool invariants() {
     return true;
 }
 static QJsonObject scoreSummary();
+static QJsonValue selection() {
+    auto* item=context->score->getSelectedElement();
+    if(!item || !(item->isNote()||item->isChordRest()||item->isHarmony()||item->isLyrics()))return QJsonValue::Null;
+    return QJsonObject{{"id",id(item)},{"kind",QString::fromUtf8(item->typeName()).toLower()},{"label",QString::fromUtf8(item->typeName())},{"capabilities",capabilities(item)}};
+}
 static void invalidate() {
-    context->ids.clear(); context->reverse.clear(); context->selected.clear();
+    context->ids.clear(); context->reverse.clear();
     ++context->revision; ++context->layoutRevision;
 }
 static QJsonObject changed(bool didChange) {
     return {{"changed", didChange}, {"contentToken", context->token}, {"changedMeasureIds", scoreSummary()["measureIds"]},
-      {"selection", QJsonValue::Null}, {"canUndo", context->score->undoStack()->canUndo()},
+      {"selection", selection()}, {"canUndo", context->score->undoStack()->canUndo()},
       {"canRedo", context->score->undoStack()->canRedo()}, {"capabilities", capabilities()}};
 }
 static QVariant canonicalStyleValue(const QVariant& value) {
@@ -140,19 +150,24 @@ static QString styleSignature(Score* score) {
 }
 static QString musicalSignature(Score* score) {
     QByteArray bytes; QDataStream stream(&bytes,QIODevice::WriteOnly); stream << styleSignature(score);
+    auto duration=[&stream](const Fraction& value){const auto reduced=value.reduced();stream<<qint64(reduced.numerator())<<qint64(reduced.denominator());};
     for(auto* measure=score->firstMeasure();measure;measure=measure->nextMeasure()) {
-        stream << qint64(measure->ticks().numerator()) << qint64(measure->ticks().denominator()) << qint64(measure->timesig().numerator()) << qint64(measure->timesig().denominator());
+        duration(measure->ticks());stream << qint64(measure->timesig().numerator()) << qint64(measure->timesig().denominator());
         for(auto* segment=measure->first();segment;segment=segment->next()) {
             if(segment->segmentType()!=SegmentType::ChordRest) continue;
             for(size_t track=0;track<score->nstaves()*4;++track) {
                 auto* item=segment->element(track);if(!item||!item->isChordRest())continue;auto* event=toChordRest(item);
-                stream << quint32(track) << qint64(segment->tick().numerator()) << qint64(segment->tick().denominator()) << qint64(event->actualTicks().numerator()) << qint64(event->actualTicks().denominator()) << item->isChord();
-                if(item->isChord())for(auto* note:toChord(item)->notes())stream << note->pitch() << note->tpc1() << note->tpc2() << bool(note->tieFor()) << bool(note->tieBack());
-                for(auto* lyric:event->lyrics())stream << lyric->verse() << lyric->plainText().toQString() << int(lyric->syllabic()) << qint64(lyric->ticks().numerator()) << qint64(lyric->ticks().denominator());
-                for(auto* annotation:segment->annotations())if(annotation->isHarmony()&&annotation->track()==track)stream << toHarmony(annotation)->harmonyName().toQString();
+                stream << quint32(track);duration(segment->tick());duration(event->actualTicks());stream << item->isChord();
+                if(item->isChord()){
+                  for(auto* note:toChord(item)->notes())stream << note->pitch() << note->tpc1() << note->tpc2() << note->tuning() << bool(note->tieFor()) << bool(note->tieBack());
+                  for(auto* articulation:toChord(item)->articulations())stream << int(articulation->symId());
+                }
+                for(auto* lyric:event->lyrics()){stream << lyric->verse() << lyric->plainText().toQString() << int(lyric->syllabic());duration(lyric->ticks());}
+                for(auto* annotation:segment->annotations())if(annotation->isHarmony()&&annotation->track()==track)stream << toHarmony(annotation)->harmonyName().toQString() << toHarmony(annotation)->rootTpc() << toHarmony(annotation)->bassTpc();
             }
         }
     }
+    for(const auto& entry:score->spanner())if(entry.second->isSlur()){duration(entry.second->tick());duration(entry.second->tick2());stream << quint32(entry.second->track()) << quint32(entry.second->track2());}
     return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
 }
 static QJsonObject scoreSummary() {
@@ -172,10 +187,10 @@ static QJsonObject scoreSummary() {
         }
         parts.append(QJsonObject{{"id", QString("part:%1").arg(parts.size())}, {"name", part->partName().toQString()}, {"staffIds", staffIds}});
     }
-    return {{"title", context->name}, {"parts", parts}, {"staves", staves}, {"measureIds", measures}, {"styleSignature",styleSignature(context->score)}, {"linkedPartSignatures",linked}};
+    return {{"title", context->name}, {"parts", parts}, {"staves", staves}, {"measureIds", measures}, {"styleSignature",styleSignature(context->score)}, {"notationSignature",musicalSignature(context->score)}, {"linkedPartSignatures",linked}};
 }
 static QJsonObject snapshot() {
-    return {{"score", scoreSummary()}, {"selection", QJsonValue::Null}, {"canUndo", context->score->undoStack()->canUndo()},
+    return {{"score", scoreSummary()}, {"selection", selection()}, {"canUndo", context->score->undoStack()->canUndo()},
         {"canRedo", context->score->undoStack()->canRedo()}, {"contentToken", context->token}, {"capabilities", capabilities()}};
 }
 static QJsonObject bounds(EngravingItem* item) {
@@ -189,6 +204,7 @@ static QJsonObject noteView(Note* note) {
     const auto transpose = note->staff()->transpose(note->tick());
     const int written = note->pitch() - transpose.chromatic;
     return {{"id", id(note)}, {"soundingMidi", note->pitch()},
+        {"dragStep",note->spatium()*note->staff()->staffType(note->tick())->lineDistance().val()*0.5},
         {"writtenPitch", QJsonObject{{"step", QString("CDEFGAB").mid(tpc2step(note->tpc2()), 1)},
           {"alter", tpc2alterByKey(note->tpc2(), Key::C)}, {"octave", (written - tpc2alterByKey(note->tpc2(), Key::C)) / 12 - 1}}},
         {"bounds", bounds(note)}, {"capabilities", capabilities(note)}};
@@ -201,21 +217,25 @@ static QJsonObject measureView(Measure* measure) {
             auto* item = segment->element(track);
             if (!item || (!item->isChord() && !item->isRest())) continue;
             auto* event = toChordRest(item);
-            QJsonArray notes, harmonies, lyrics;
+            QJsonArray notes, harmonies, lyrics, articulations, slurs;
+            if(item->isChord())for(auto* articulation:toChord(item)->articulations())articulations.append(QString::fromUtf8(SymNames::nameForSymId(articulation->symId()).ascii()));
+            for(const auto& entry:context->score->spanner())if(entry.second->isSlur()&&entry.second->startElement()==event&&entry.second->endElement()&&entry.second->endElement()->findMeasure())slurs.append(QJsonObject{{"endMeasureId",id(entry.second->endElement()->findMeasure())}});
             if (item->isChord()) for (auto* note : toChord(item)->notes()) notes.append(noteView(note));
             for (auto* lyric : event->lyrics()) lyrics.append(QJsonObject{{"id", id(lyric)}, {"verse", lyric->verse() + 1},
                 {"plainText", lyric->plainText().toQString()}, {"syllabic", int(lyric->syllabic())}, {"hasMelisma", lyric->ticks() != Fraction(0, 1)}, {"bounds", bounds(lyric)}});
             for (auto* annotation : segment->annotations()) if (annotation->isHarmony() && annotation->track() == track) {
                 auto* harmony = toHarmony(annotation);
-                harmonies.append(QJsonObject{{"id", id(harmony)}, {"plainText", harmony->harmonyName().toQString()}, {"bounds", bounds(harmony)}});
+                const int root=harmony->rootTpc();
+                const auto rootPitch=tpcIsValid(root)?QJsonValue(QJsonObject{{"step",QString("CDEFGAB").mid(tpc2step(root),1)},{"alter",tpc2alterByKey(root,Key::C)}}):QJsonValue::Null;
+                harmonies.append(QJsonObject{{"id", id(harmony)}, {"plainText", harmony->harmonyName().toQString()}, {"root",rootPitch}, {"bounds", bounds(harmony)}});
             }
             events.append(QJsonObject{{"id", id(event)}, {"measureId", id(measure)}, {"staffId", QString("staff:%1").arg(track / 4)},
                 {"voice", int(track % 4)}, {"kind", item->isChord() ? "chord" : "rest"},
                 {"offset", fraction(segment->tick() - measure->tick())}, {"duration", fraction(event->actualTicks())},
-                {"notes", notes}, {"harmonies", harmonies}, {"lyrics", lyrics}, {"bounds", bounds(event)}, {"capabilities", capabilities(event)}});
+                {"notes", notes}, {"articulations",articulations}, {"slurs",slurs}, {"harmonies", harmonies}, {"lyrics", lyrics}, {"bounds", bounds(event)}, {"capabilities", capabilities(event)}});
         }
     }
-    return {{"id", id(measure)}, {"displayNumber", QString::number(measure->no() + 1)}, {"actualDuration", fraction(measure->ticks())}, {"timeSignature",fraction(measure->timesig())}, {"events", events}};
+    return {{"id", id(measure)}, {"displayNumber", QString::number(measure->no() + 1)}, {"actualDuration", fraction(measure->ticks())}, {"timeSignature",fraction(measure->timesig(),false)}, {"events", events}};
 }
 static bool exact(const QJsonObject& object, const QStringList& expected) {
     auto actual = object.keys(); auto keys = expected; actual.sort(); keys.sort(); return actual == keys;
@@ -299,16 +319,26 @@ static WasmRes execute(const QJsonObject& request, const QJsonObject& command) {
     ChordRest* event = item && item->isNote() ? toNote(item)->chord() : item && item->isChordRest() ? toChordRest(item) : nullptr;
     if (event && !safeEvent(event)) return error(request, "UNSAFE_EDIT", "This event has a protected native relation.");
     std::function<void()> apply;
-    if (kind == "setPitch" || kind == "shiftPitch" || kind == "replaceRest" || kind == "addChordTone") {
+    if (kind == "setPitch" || kind == "shiftPitch" || kind == "dragPitch" || kind == "replaceRest" || kind == "addChordTone") {
         if (!event) return error(request, "INVALID_ELEMENT", "Select a note, chord or explicit rest.");
         int pitch = -1, tpc1 = TPC_INVALID, tpc2 = TPC_INVALID;
         const auto transpose = event->staff()->transpose(event->tick());
-        if (kind == "shiftPitch") {
+        if(kind=="dragPitch"){
+            if(!item->isNote()||!exact(command,{"kind","noteId","steps"})||!integer(command["steps"],-28,28))return error(request,"INVALID_REQUEST","Invalid pitch drag.");
+            if(!command["steps"].toInt())return reply(request,changed(false));
+            auto* note=toNote(item);const int line=note->line()-command["steps"].toInt();bool invalid=false;
+            auto accidental=event->measure()->findAccidental(event->segment(),event->staffIdx(),line,invalid);
+            if(invalid)accidental=AccidentalVal::NATURAL;
+            const int step=absStep(line,event->staff()->clef(event->tick()));
+            if(step<0)return error(request,"INVALID_PITCH","Pitch is outside the supported range.");
+            pitch=step2pitch(step)+(step/7)*12+int(accidental);tpc1=step2tpc(step%7,accidental);tpc2=tpc1;
+            if(note->concertPitch())tpc2=note->transposeTpc(tpc1);else {pitch+=transpose.chromatic;tpc1=note->transposeTpc(tpc2);}
+        } else if (kind == "shiftPitch") {
             if (!item->isNote() || !exact(command, {"kind", "noteId", "semitones"}) ||
                 !integer(command["semitones"], -12, 12) || (abs(command["semitones"].toInt()) != 1 && abs(command["semitones"].toInt()) != 12))
                 return error(request, "INVALID_REQUEST", "Invalid pitch shift.");
             auto* note = toNote(item); pitch = note->pitch() + command["semitones"].toInt();
-            tpc1 = abs(command["semitones"].toInt()) == 12 ? note->tpc1() : pitch2tpc(pitch, note->staff()->key(note->tick()), Prefer::NEAREST);
+            tpc1 = abs(command["semitones"].toInt()) == 12 ? note->tpc1() : pitch2tpc(pitch, note->staff()->key(note->tick()), command["semitones"].toInt()>0?Prefer::SHARPS:Prefer::FLATS);
             auto inverse = transpose; inverse.flip(); tpc2 = Transpose::transposeTpc(tpc1, inverse, true);
         } else {
             QString field = kind == "setPitch" ? "noteId" : kind == "replaceRest" ? "restId" : "chordId";
@@ -322,7 +352,7 @@ static WasmRes execute(const QJsonObject& request, const QJsonObject& command) {
             tpc1 = Transpose::transposeTpc(tpc2, transpose, true);
         }
         if (pitch < 0 || pitch > 127) return error(request, "INVALID_PITCH", "The pitch is outside MIDI 0–127.");
-        if (kind == "setPitch" || kind == "shiftPitch") {
+        if (kind == "setPitch" || kind == "shiftPitch" || kind=="dragPitch") {
             if (!item->isNote()) return error(request, "INVALID_ELEMENT", "Select a note.");
             auto* note = toNote(item);
             if (pitch == note->pitch() && tpc1 == note->tpc1() && tpc2 == note->tpc2()) return reply(request, changed(false));
@@ -350,18 +380,23 @@ static WasmRes execute(const QJsonObject& request, const QJsonObject& command) {
                 const auto tick = chord->tick(); auto* measure = chord->measure(); score->undoRemoveElement(chord); score->undoAddCR(rest, measure, tick); };
         }
     } else if (kind == "setDuration") {
-        const int denominator = command["denominator"].toInt();
-        if (!event || !exact(command, {"kind", "eventId", "denominator", "dots"}) || !integer(command["denominator"], 1, 64) || (denominator & (denominator - 1)) || !integer(command["dots"], 0, 2))
+        const bool breve=command["denominator"].toDouble()==0.5; const int denominator=breve?1:command["denominator"].toInt();
+        if (!event || !exact(command, {"kind", "eventId", "denominator", "dots"}) || (!breve&&!integer(command["denominator"], 1, 64)) || (denominator & (denominator - 1)) || !integer(command["dots"], 0, 2))
             return error(request, "INVALID_REQUEST", "Invalid duration.");
         const int dots = command["dots"].toInt();
-        const Fraction target((1 << (dots + 1)) - 1, denominator * (1 << dots));
+        const Fraction target(((1 << (dots + 1)) - 1)*(breve?2:1), denominator * (1 << dots));
         if (target == event->ticks()) return reply(request, changed(false));
         const auto end = event->tick() + target;
-        if (end > event->measure()->endTick() || !event->lyrics().empty() || !event->segment()->annotations().empty()) return error(request, "RHYTHM_CONFLICT", "The duration crosses a measure or annotation boundary.");
+        if (!event->lyrics().empty() || !event->segment()->annotations().empty()) return error(request, "RHYTHM_CONFLICT", "The duration crosses an annotation boundary.");
+        for(const auto& entry:score->spanner())if(entry.second->tick()<end&&entry.second->tick2()>=event->tick())return error(request,"UNSAFE_EDIT","Duration changes intersecting a spanner are protected.");
+        if(end>event->measure()->endTick())for(auto* m=event->measure();m&&m->tick()<end;m=m->nextMeasure())if(m->ticks()!=m->timesig()||m->repeatStart()||m->repeatEnd())return error(request,"RHYTHM_CONFLICT","Repeated or irregular measure boundaries are protected.");
+        int append=0;auto extraEnd=score->lastMeasure()->endTick();
+        while(extraEnd<end){if(!score->excerpts().empty()||!score->spanner().empty()||++append>8||score->nmeasures()+append>2000||score->lastMeasure()->ticks()!=score->lastMeasure()->timesig()||score->lastMeasure()->repeatEnd())return error(request,"UNSAFE_EDIT","Cannot extend this score safely.");extraEnd+=score->lastMeasure()->timesig();}
         auto cursor = event->endTick();
         while (cursor < end) {
             ChordRest* rest = nullptr;
-            for (auto* s = event->measure()->first(); s; s = s->next()) if (s->segmentType() == SegmentType::ChordRest && s->tick() == cursor) {
+            if(cursor>=score->lastMeasure()->endTick())break;
+            for (auto* s = event->segment(); s; s = s->next1()) if (s->segmentType() == SegmentType::ChordRest && s->tick() == cursor) {
                 auto* candidate = s->element(event->track());
                 if (candidate && candidate->isRest()) rest = toChordRest(candidate);
             }
@@ -369,19 +404,39 @@ static WasmRes execute(const QJsonObject& request, const QJsonObject& command) {
                 return error(request, "RHYTHM_CONFLICT", "Lengthening requires contiguous unannotated explicit rests.");
             cursor = rest->endTick();
         }
-        apply = [=] { score->changeCRlen(event, target, true); };
+        apply = [=] {for(int i=0;i<append;++i)score->insertMeasure(nullptr);score->changeCRlen(event, target, true); };
+    } else if(kind=="setArticulation"){
+        const std::map<QString,SymId> symbols{{"accent",SymId::articAccentAbove},{"staccato",SymId::articStaccatoAbove},{"tenuto",SymId::articTenutoAbove},{"marcato",SymId::articMarcatoAbove}};
+        const auto name=command["articulation"].toString();
+        if(!event||!event->isChord()||!exact(command,{"kind","chordId","articulation"})||!symbols.count(name))return error(request,"INVALID_REQUEST","Select an ordinary chord and articulation.");
+        const auto symbol=symbols.at(name);
+        apply=[=]{auto* articulation=Factory::createArticulation(toChord(event));articulation->setSymId(symbol);if(!score->toggleArticulation(event,articulation))delete articulation;};
+    } else if(kind=="setSlur"){
+        if(!event||!event->isChord()||!exact(command,{"kind","chordId","enabled"})||!command["enabled"].isBool())return error(request,"INVALID_REQUEST","Select a chord for a slur.");
+        std::vector<Spanner*> existing;for(const auto& entry:score->spanner())if(entry.second->isSlur()&&entry.second->startElement()==event)existing.push_back(entry.second);
+        const bool enabled=command["enabled"].toBool();
+        if(existing.size()>1)return error(request,"UNSAFE_EDIT","Multiple starting slurs require explicit desktop editing.");
+        if(!existing.empty()){auto* slur=toSlur(existing.front());if(slur->isHammerOnPullOff()||slur->isIncoming()||slur->isOutgoing()||!slur->endElement())return error(request,"UNSAFE_EDIT","Specialized or partial slurs are protected.");}
+        if((enabled&&!existing.empty())||(!enabled&&existing.empty()))return reply(request,changed(false));
+        if(!enabled){auto* slur=existing.front();apply=[=]{score->undoRemoveElement(slur);};}
+        else{
+            ChordRest* next=nullptr;for(auto* segment=event->segment()->next1();segment;segment=segment->next1()){auto* candidate=segment->element(event->track());if(candidate&&candidate->isChord()){next=toChordRest(candidate);break;}}
+            if(!next||!safeEvent(next))return error(request,"UNSAFE_EDIT","A following ordinary chord in the same voice is required.");
+            for(auto* m=event->measure();m&&m->tick()<=next->tick();m=m->nextMeasure())if(m->repeatEnd()||m->repeatStart())return error(request,"UNSAFE_EDIT","Slurs across repeat boundaries are protected.");
+            apply=[=]{score->addSlur(event,next,nullptr);};
+        }
     } else if (kind == "setHarmony") {
         if (!item || !exact(command, {"kind", "anchorId", "text"}) || !validText(command["text"], 256, false))
             return error(request, "INVALID_TEXT", "Invalid chord symbol.");
-        auto text = muse::String::fromQString(command["text"].toString());
+        auto text = muse::String::fromQString(command["text"].toString().replace(QChar(0x266d),"b").replace(QChar(0x266f),"#"));
         if (item->isHarmony()) {
             auto* harmony = toHarmony(item);
             if (!plain(harmony)) return error(request, "UNSAFE_EDIT", "Formatted chord symbols are protected.");
             if (harmony->harmonyName() == text) return reply(request, changed(false));
-            apply = [=] { if (text.empty()) score->undoRemoveElement(harmony); else { auto* replacement=harmony->clone(); replacement->setPlainText(text); replacement->setHarmony(text); score->undoChangeElement(harmony,replacement); } };
+            apply = [=] { if (text.empty()) score->undoRemoveElement(harmony); else { auto* replacement=harmony->clone(); replacement->setPlainText(text); replacement->setHarmony(text); score->undoChangeElement(harmony,replacement);score->select(replacement,SelectType::SINGLE,0); } };
         } else if (event && !text.empty()) {
             for (auto* annotation : event->segment()->annotations()) if (annotation->isHarmony() && annotation->track() == event->track()) return error(request, "UNSAFE_EDIT", "Select the existing chord symbol explicitly.");
-            apply = [=] { auto* harmony = Factory::createHarmony(event->segment()); harmony->setParent(event->segment()); harmony->setTrack(event->track()); harmony->setPlainText(text); harmony->setHarmony(text); score->undoAddElement(harmony); };
+            apply = [=] { auto* harmony = Factory::createHarmony(event->segment()); harmony->setParent(event->segment()); harmony->setTrack(event->track()); harmony->setPlainText(text); harmony->setHarmony(text); score->undoAddElement(harmony);score->select(harmony,SelectType::SINGLE,0); };
         } else return error(request, "INVALID_ELEMENT", "Select a chord-symbol anchor.");
     } else if (kind == "setLyric") {
         if (!item || !item->isChord() || !exact(command, {"kind", "chordId", "verse", "text", "syllabic"}) || !integer(command["verse"], 1, 8) || !validText(command["text"], 1024, true))
@@ -419,6 +474,8 @@ static WasmRes execute(const QJsonObject& request, const QJsonObject& command) {
         }
     } else return error(request, "INVALID_REQUEST", "Unknown native command.");
     const auto previous = score->undoStack()->currentIndex();
+    auto* selected=score->getSelectedElement();
+    if(item&&!(selected&&selected->isNote()&&event&&toNote(selected)->chord()==event))score->select(item,SelectType::SINGLE,0);
     score->startCmd(muse::TranslatableString::untranslatable("Browser score edit"));
     apply();
     if (!invariants() || size_t(mallinfo().uordblks) > context->baselineBytes + 64 * 1024 * 1024) {
@@ -491,10 +548,10 @@ EMSCRIPTEN_KEEPALIVE WasmResBytes mw_dispatch(uint32_t handle, const char* data,
     }
     if (method == "snapshot" && params.isEmpty()) return mw::reply(request, mw::snapshot());
     if (method == "select" && mw::exact(params, {"id"})) {
-        if (params["id"].isNull()) { mw::context->selected.clear(); return mw::reply(request, QJsonValue::Null); }
+        if (params["id"].isNull()) { mw::context->score->deselectAll(); return mw::reply(request, QJsonValue::Null); }
         auto entry = mw::context->ids.find(params["id"].toString());
         if (entry == mw::context->ids.end()) return mw::error(request, "INVALID_ELEMENT", "Select a current native object.");
-        mw::context->selected = entry->first;
+        mw::context->score->select(entry->second,mu::engraving::SelectType::SINGLE,0);
         return mw::reply(request, QJsonObject{{"id", entry->first}, {"kind", QString::fromUtf8(entry->second->typeName()).toLower()},
           {"label", QString::fromUtf8(entry->second->typeName())}, {"capabilities", mw::capabilities(entry->second)}});
     }

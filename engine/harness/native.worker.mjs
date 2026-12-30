@@ -97,6 +97,7 @@ onmessage = async ({ data }) => {
         if (redo.contentToken !== editedToken || !verify(first(), dispatch('snapshot', {})))
           throw new Error('Redo failed');
         const styles = decode(module._mw_styleAudit(opened.handle));
+        const signature = dispatch('snapshot', {}).score.notationSignature;
         stage = `${kind}:export`;
         const exportRequest = new TextEncoder().encode(
           JSON.stringify({
@@ -138,6 +139,8 @@ onmessage = async ({ data }) => {
           );
         if (!verify(first(), dispatch('snapshot', {})))
           throw new Error('Native export/reopen changed the edit');
+        if (dispatch('snapshot', {}).score.notationSignature !== signature)
+          throw new Error('Native notation signature changed on export/reopen');
         decode(module._mw_close(opened.handle));
         opened = open(data.bytes, data.format ?? 'mscz');
         revision = 0;
@@ -196,6 +199,61 @@ onmessage = async ({ data }) => {
         (m) => m.events[0].lyrics[0]?.plainText === 'test',
       );
       run(
+        'dragPitch',
+        (m) => ({ kind: 'dragPitch', noteId: m.events[0].notes[0].id, steps: 1 }),
+        (m) => m.events[0].notes[0].soundingMidi === 62,
+      );
+      for (const articulation of ['accent', 'staccato', 'tenuto', 'marcato'])
+        run(
+          `articulation:${articulation}`,
+          (m) => ({ kind: 'setArticulation', chordId: m.events[0].id, articulation }),
+          (m) =>
+            m.events[0].articulations.some((name) => name.toLowerCase().includes(articulation)),
+        );
+      for (const text of ['Eb', 'E♭', 'Eb7/Gb'])
+        run(
+          `harmony:${text}`,
+          (m) => ({ kind: 'setHarmony', anchorId: m.events[0].id, text }),
+          (m) =>
+            m.events[0].harmonies[0]?.root?.step === 'E' &&
+            m.events[0].harmonies[0]?.root?.alter === -1,
+        );
+      run(
+        'duration:breve',
+        (m) => ({ kind: 'setDuration', eventId: m.events[0].id, denominator: 0.5, dots: 0 }),
+        (m) => m.events[0].duration.numerator === m.events[0].duration.denominator,
+      );
+      run(
+        'duration:append',
+        () => {
+          const state = dispatch('snapshot', {});
+          const last = dispatch('queryMeasure', { measureId: state.score.measureIds.at(-1) });
+          return { kind: 'setDuration', eventId: last.events[0].id, denominator: 0.5, dots: 0 };
+        },
+        (_, state) => state.score.measureIds.length === 3,
+      );
+      const prepareSlur = () => {
+        const m = first();
+        dispatch('execute', {
+          command: { kind: 'replaceRest', restId: m.events[1].id, step: 'D', alter: 0, octave: 4 },
+        });
+      };
+      prepareSlur();
+      run(
+        'setSlur',
+        (m) => ({ kind: 'setSlur', chordId: m.events[0].id, enabled: true }),
+        (m) => m.events[0].slurs.length === 1,
+      );
+      prepareSlur();
+      dispatch('execute', {
+        command: { kind: 'setSlur', chordId: first().events[0].id, enabled: true },
+      });
+      run(
+        'removeSlur',
+        (m) => ({ kind: 'setSlur', chordId: m.events[0].id, enabled: false }),
+        (m) => m.events[0].slurs.length === 0,
+      );
+      run(
         'insertMeasures',
         () => ({ kind: 'insertMeasures', beforeMeasureId: null, count: 1 }),
         (_, s) => s.score.measureIds.length === 3,
@@ -234,6 +292,7 @@ onmessage = async ({ data }) => {
       noDom: typeof window === 'undefined' && typeof document === 'undefined',
       measures: snapshot.score.measureIds.length,
       staves: snapshot.score.staves.length,
+      linkedParts: snapshot.score.linkedPartSignatures?.length ?? 0,
       events,
       notes,
       pages: layout.pages.length,

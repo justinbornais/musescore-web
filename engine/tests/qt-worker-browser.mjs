@@ -169,7 +169,7 @@ try {
       assert.ok(report.events > 0);
       assert.ok(report.notes > 0);
       assert.equal(report.pages, 1);
-      if (commandMode) assert.equal(report.tested.length, 10);
+      if (commandMode) assert.equal(report.tested.length, 22);
       if (process.argv.includes('--history')) assert.equal(report.historyBounded, true);
     } else assert.deepEqual(report, { noDom: true, before: 100, after: 100 });
   }
@@ -178,11 +178,12 @@ try {
       browser: version.product,
       cycles: 3,
       mode: commandMode
-        ? 'ten-native-commands-undo-redo'
+        ? 'native-commands-undo-redo'
         : engineMode
           ? 'native-read-layout'
           : 'qt-timer-fire-cancel-dispose',
       noDomShim: true,
+      ...(engineMode ? { linkedParts: result.result.value[0].linkedParts } : {}),
     }),
   );
 } finally {
