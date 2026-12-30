@@ -177,6 +177,40 @@ test('invalid replacement preserves the live score and keyboard selection remain
   await expect(page.getByRole('button', { name: 'Apply pitch', exact: true })).toBeEnabled();
 });
 
+test('worker failure disables native actions and permits original-file rescue', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const NativeWorker = Worker;
+    globalThis.Worker = class extends NativeWorker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        (globalThis as typeof globalThis & { faultWorker?: Worker }).faultWorker = this;
+      }
+    };
+  });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Choose file', exact: true })).toBeEnabled();
+  await page
+    .getByLabel('Open local MuseScore file')
+    .setInputFiles(path.resolve('tests/fixtures/authored/basic.mscx'));
+  await page.getByRole('button', { name: 'C4', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Shift pitch 1', exact: true })).toBeEnabled();
+  await page.evaluate(() => {
+    (globalThis as typeof globalThis & { faultWorker?: Worker }).faultWorker?.dispatchEvent(
+      new ErrorEvent('error'),
+    );
+  });
+  await page.getByRole('button', { name: 'Shift pitch 1', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Download MSCZ', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Apply pitch', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Download original', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Reopen original', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Reopen original', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'C4', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Apply pitch', exact: true })).toBeEnabled();
+});
+
 test('all ten inspector command families use native undo transactions', async ({ page }) => {
   page.on('dialog', (dialog) => void dialog.accept());
   await page.goto('/');

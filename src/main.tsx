@@ -74,7 +74,7 @@ export function App() {
         {snapshot && (
           <>
             <button
-              disabled={busy || !snapshot.canUndo}
+              disabled={busy || editor.crashed || !snapshot.canUndo}
               onClick={() => {
                 if (discardDraft()) void editor.history('undo');
               }}
@@ -82,17 +82,17 @@ export function App() {
               Undo
             </button>
             <button
-              disabled={busy || !snapshot.canRedo}
+              disabled={busy || editor.crashed || !snapshot.canRedo}
               onClick={() => {
                 if (discardDraft()) void editor.history('redo');
               }}
             >
               Redo
             </button>
-            <button disabled={busy} onClick={() => void editor.download('mscz')}>
+            <button disabled={busy || editor.crashed} onClick={() => void editor.download('mscz')}>
               Download MSCZ
             </button>
-            <button disabled={busy} onClick={() => void editor.download('mscx')}>
+            <button disabled={busy || editor.crashed} onClick={() => void editor.download('mscx')}>
               Download MSCX
             </button>
             <button disabled={busy} onClick={editor.downloadOriginal}>
@@ -143,7 +143,6 @@ export function App() {
         <div className="error" role="alert">
           The engine stopped. Your original file remains available.
           <button onClick={() => void editor.reopenOriginal()}>Reopen original</button>
-          <button onClick={editor.downloadOriginal}>Download original</button>
         </div>
       )}
       {editor.workspace.operation.status === 'opening' && (
@@ -172,7 +171,7 @@ export function App() {
           <section className="score-area" aria-label="Score viewport">
             <nav className="page-tools" aria-label="Page and zoom">
               <button
-                disabled={busy || page === 0}
+                disabled={busy || editor.crashed || page === 0}
                 onClick={() => {
                   if (discardDraft()) void editor.choosePage(page - 1);
                 }}
@@ -183,7 +182,7 @@ export function App() {
                 Page {page + 1} of {layout.pages.length}
               </span>
               <button
-                disabled={busy || page + 1 === layout.pages.length}
+                disabled={busy || editor.crashed || page + 1 === layout.pages.length}
                 onClick={() => {
                   if (discardDraft()) void editor.choosePage(page + 1);
                 }}
@@ -210,7 +209,7 @@ export function App() {
                   onHit={(x, y) => {
                     if (discardDraft()) void editor.hitTest(x, y);
                   }}
-                  disabled={busy}
+                  disabled={busy || editor.crashed}
                   {...(selectionBounds?.page === page ? { selection: selectionBounds } : {})}
                 />
               </div>
@@ -222,7 +221,7 @@ export function App() {
               <label>
                 Measure
                 <select
-                  disabled={busy}
+                  disabled={busy || editor.crashed}
                   value={measure.id}
                   onChange={(event) =>
                     discardDraft() &&
@@ -240,7 +239,7 @@ export function App() {
                 {measure.events.map((event) => (
                   <li key={event.id}>
                     <button
-                      disabled={busy}
+                      disabled={busy || editor.crashed}
                       aria-pressed={editor.selected === event.id}
                       onClick={() => {
                         if (discardDraft()) void editor.select(event.id);
@@ -253,7 +252,7 @@ export function App() {
                     {event.notes.map((note) => (
                       <button
                         key={note.id}
-                        disabled={busy}
+                        disabled={busy || editor.crashed}
                         aria-pressed={editor.selected === note.id}
                         onClick={() => {
                           if (discardDraft()) void editor.select(note.id);
@@ -269,7 +268,7 @@ export function App() {
                     {event.harmonies.map((item) => (
                       <button
                         key={item.id}
-                        disabled={busy}
+                        disabled={busy || editor.crashed}
                         onClick={() => {
                           if (discardDraft()) void editor.select(item.id);
                         }}
@@ -280,7 +279,7 @@ export function App() {
                     {event.lyrics.map((item) => (
                       <button
                         key={item.id}
-                        disabled={busy}
+                        disabled={busy || editor.crashed}
                         onClick={() => {
                           if (discardDraft()) void editor.select(item.id);
                         }}
@@ -297,7 +296,7 @@ export function App() {
                   {editor.hits.map((hit) => (
                     <button
                       key={hit.id}
-                      disabled={busy}
+                      disabled={busy || editor.crashed}
                       onClick={() => {
                         if (!discardDraft()) return;
                         void editor.select(hit.id, hit.measureId);
