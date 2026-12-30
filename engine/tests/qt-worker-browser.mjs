@@ -6,8 +6,17 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-const executable = process.argv[2] ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const build = fileURLToPath(new URL('../.build/qt-worker-probe/', import.meta.url));
+const executable = process.argv[2]?.startsWith('--')
+  ? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+  : (process.argv[2] ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe');
+const engineMode = process.argv.includes('--engine');
+const commandMode = process.argv.includes('--commands');
+const build = fileURLToPath(
+  new URL(
+    engineMode ? '../.build/native-configure/' : '../.build/qt-worker-probe/',
+    import.meta.url,
+  ),
+);
 const profile = await mkdtemp(path.join(os.tmpdir(), 'musescore-web-worker-probe-'));
 const browser = spawn(
   executable,
@@ -65,6 +74,10 @@ const server = createServer(async (request, response) => {
     }
     if (url.pathname === '/worker.mjs') {
       response.setHeader('Content-Type', 'text/javascript');
+      if (engineMode) {
+        response.end(await readFile(new URL('../harness/native.worker.mjs', import.meta.url)));
+        return;
+      }
       response.end(`import create from './qt-worker-probe.mjs';
         try {
           const noDom = typeof window === 'undefined' && typeof document === 'undefined';
@@ -78,15 +91,28 @@ const server = createServer(async (request, response) => {
         } catch { postMessage({ failed: true }); }`);
       return;
     }
+    if (url.pathname === '/fixture' && engineMode && process.env.MUSESCORE_SMOKE_SCORE) {
+      response.setHeader('Content-Type', 'application/octet-stream');
+      response.end(await readFile(process.env.MUSESCORE_SMOKE_SCORE));
+      return;
+    }
     const filename = path.basename(url.pathname);
-    if (!/^qt-worker-probe\.(mjs|wasm)$/.test(filename)) {
+    if (
+      !(engineMode ? /^webmscore\.lib\.(js|wasm|data)$/ : /^qt-worker-probe\.(mjs|wasm)$/).test(
+        filename,
+      )
+    ) {
       response.writeHead(404);
       response.end();
       return;
     }
     response.setHeader(
       'Content-Type',
-      filename.endsWith('.wasm') ? 'application/wasm' : 'text/javascript',
+      filename.endsWith('.wasm')
+        ? 'application/wasm'
+        : filename.endsWith('.data')
+          ? 'application/octet-stream'
+          : 'text/javascript',
     );
     response.end(await readFile(path.join(build, filename)));
   } catch {
@@ -124,6 +150,7 @@ try {
       expression: `(async () => { const results = []; for (let i=0; i<3; i++) {
       results.push(await new Promise((resolve, reject) => {
         const worker = new Worker('/worker.mjs', { type: 'module' });
+        ${engineMode ? `fetch('/fixture').then(response => { if (!response.ok) throw new Error('missing fixture'); return response.arrayBuffer(); }).then(bytes => worker.postMessage({bytes,format:${JSON.stringify(path.extname(process.env.MUSESCORE_SMOKE_SCORE ?? '').slice(1))},commands:${commandMode}}, [bytes])).catch(reject);` : ''}
         const timer = setTimeout(() => { worker.terminate(); reject(new Error('probe timeout')); }, 10000);
         worker.onmessage = event => { clearTimeout(timer); worker.terminate(); resolve(event.data); };
         worker.onerror = () => { clearTimeout(timer); worker.terminate(); reject(new Error('worker failed')); };
@@ -133,13 +160,27 @@ try {
   );
   assert.equal(result.exceptionDetails, undefined, 'Worker probe threw an exception');
   assert.equal(result.result.value.length, 3);
-  for (const report of result.result.value)
-    assert.deepEqual(report, { noDom: true, before: 100, after: 100 });
+  for (const report of result.result.value) {
+    if (engineMode) {
+      assert.equal(report.failed, undefined, report.stage);
+      assert.equal(report.noDom, true);
+      assert.equal(report.measures, commandMode ? 2 : 17);
+      assert.equal(report.staves, commandMode ? 1 : 2);
+      assert.ok(report.events > 0);
+      assert.ok(report.notes > 0);
+      assert.equal(report.pages, 1);
+      if (commandMode) assert.equal(report.tested.length, 10);
+    } else assert.deepEqual(report, { noDom: true, before: 100, after: 100 });
+  }
   console.log(
     JSON.stringify({
       browser: version.product,
       cycles: 3,
-      timerFireCancelDispose: 'passed',
+      mode: commandMode
+        ? 'ten-native-commands-undo-redo'
+        : engineMode
+          ? 'native-read-layout'
+          : 'qt-timer-fire-cancel-dispose',
       noDomShim: true,
     }),
   );

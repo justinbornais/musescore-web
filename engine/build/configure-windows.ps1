@@ -1,4 +1,4 @@
-param([string]$ToolsRoot = 'C:\DevTools\musescore-web')
+param([string]$ToolsRoot = 'C:\DevTools\musescore-web', [switch]$FastLink)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'windows-env.ps1') -ToolsRoot $ToolsRoot
 & (Join-Path $PSScriptRoot 'prepare-source-windows.ps1')
@@ -32,6 +32,30 @@ foreach ($patch in $compatibilityPatches) {
     }
 }
 [IO.File]::WriteAllText($webCmake, $webCmakeText)
+$bridgeSource = Join-Path $projectRoot 'engine\bridge\project_bridge.inc'
+if (Test-Path -LiteralPath $bridgeSource) {
+    Copy-Item -LiteralPath $bridgeSource -Destination (Join-Path $source 'musescore_web_bridge.inc') -Force
+    $main = Join-Path $source 'main.cpp'
+    $mainText = [IO.File]::ReadAllText($main)
+    $bridgeInclude = '#include "musescore_web_bridge.inc"'
+    if (-not $mainText.Contains($bridgeInclude)) { [IO.File]::WriteAllText($main, $mainText + "`n" + $bridgeInclude + "`n") }
+}
+$workerCore = Join-Path $ToolsRoot 'Qt\6.10.2\wasm_worker\lib\libQt6Core.a'
+$workerCmake = @'
+
+if(MUSE_WEB_QTCORE_ARCHIVE)
+    set_target_properties(Qt6::Core PROPERTIES IMPORTED_LOCATION_RELEASE "${MUSE_WEB_QTCORE_ARCHIVE}")
+endif()
+'@
+if (-not $webCmakeText.Contains('if(MUSE_WEB_QTCORE_ARCHIVE)')) { [IO.File]::WriteAllText($webCmake, $webCmakeText + $workerCmake) }
+$fastLinkCmake = @'
+
+if(MUSE_WEB_FAST_LINK)
+    set_property(TARGET webmscore APPEND_STRING PROPERTY LINK_FLAGS " -O0")
+endif()
+'@
+$currentCmake = [IO.File]::ReadAllText($webCmake)
+if (-not $currentCmake.Contains('if(MUSE_WEB_FAST_LINK)')) { [IO.File]::WriteAllText($webCmake, $currentCmake + $fastLinkCmake) }
 $platformCmake = Join-Path $projectRoot 'engine\.upstream\buildscripts\cmake\GetPlatformInfo.cmake'
 $platformText = [IO.File]::ReadAllText($platformCmake)
 $oldEmscriptenCheck = 'if(${CMAKE_CXX_COMPILER} MATCHES "/em\\+\\+(-[a-zA-Z0-9.])?$")'
@@ -44,6 +68,8 @@ if ($platformText.Contains($oldEmscriptenCheck)) {
 }
 $build = Join-Path $projectRoot 'engine\.build\native-configure'
 $install = Join-Path $ToolsRoot 'build\native-install'
-& cmake -S $source -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX:PATH=$install" "-DCMAKE_TOOLCHAIN_FILE=$env:CMAKE_TOOLCHAIN_FILE" "-DQT_HOST_PATH=$env:QT_HOST_PATH" -DEMBED_PRELOADS=OFF
+if (-not (Test-Path -LiteralPath $workerCore)) { throw 'Build the patched Qt worker kit before configuring the project bridge.' }
+$fast = if ($FastLink) { 'ON' } else { 'OFF' }
+& cmake -S $source -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX:PATH=$install" "-DCMAKE_TOOLCHAIN_FILE=$env:CMAKE_TOOLCHAIN_FILE" "-DQT_HOST_PATH=$env:QT_HOST_PATH" "-DMUSE_WEB_QTCORE_ARCHIVE=$workerCore" "-DMUSE_WEB_FAST_LINK=$fast" -DEMBED_PRELOADS=OFF
 if ($LASTEXITCODE -ne 0) { throw "Native engine configuration failed: $LASTEXITCODE" }
 Write-Host "Engine configured in $build. No engine compilation or browser certification is implied."
