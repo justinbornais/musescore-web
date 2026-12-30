@@ -10,7 +10,10 @@
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test",
-    "diagnose:score": "node scripts/diagnose-score.mjs"
+    "diagnose:score": "node scripts/diagnose-score.mjs",
+    "engine:configure": "powershell -NoProfile -ExecutionPolicy Bypass -File engine/build/configure-windows.ps1",
+    "engine:build": "powershell -NoProfile -ExecutionPolicy Bypass -File engine/build/build-windows.ps1",
+    "engine:score-smoke": "node engine/tests/webmscore-smoke.mjs"
   },
   "repository": {
     "type": "git",

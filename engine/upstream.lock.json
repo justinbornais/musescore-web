@@ -2,13 +2,53 @@
   "repository": "https://github.com/partitioncloud/webmscore.git",
   "commit": "4ced072818bb74f4b3d4e5a8bc28df88d1d67172",
   "tag": "webmscore-4.7.5-4",
-  "status": "source-inspected-candidate-not-built-or-certified",
+  "status": "compiled-and-native-score-smoke-passed-browser-worker-and-editing-not-certified",
   "observedPackageName": "webmscore4",
   "toolchainFromUpstreamReadme": {
     "emscripten": "4.0.7",
     "qt": "6.10.2",
     "threading": "single"
   },
-  "artifact": null,
-  "supportedSchemas": []
+  "artifact": {
+    "relativePath": "engine/.build/native-configure",
+    "result": "load one page, render SVG, export MSCZ, reopen export",
+    "storage": "local ignored build output",
+    "notForDeployment": true,
+    "lastRealScore": "CBW 304 - Awake, Awake; Fling off the Night.mscz",
+    "files": [
+      {
+        "name": "webmscore.lib.js",
+        "sha256": "970D0DB67DC9B0FB53C4E4F47A90D20C5756521411BB732E570C7762BDEAFC07"
+      },
+      {
+        "name": "webmscore.lib.wasm",
+        "sha256": "E78902CF4F245EB9B201AF3EB4705C58F9BC2F24AB92086DA185978D01148179"
+      },
+      {
+        "name": "webmscore.lib.data",
+        "sha256": "2A04F967582AC6E6B28DC508C11F6258AA3214C5FD66C30D36CF5BD782A74974"
+      }
+    ]
+  },
+  "supportedSchemas": [],
+  "localCompatibilityPatches": [
+    "engine/build/prepare-source-windows.ps1: materialize five font metadata Git symlinks when Windows checks out their link text",
+    "engine/build/configure-windows.ps1: correct install-prefix quoting, EMSCRIPTEN detection for em++.bat, and list-valued Emscripten settings for Windows command parsing"
+  ],
+  "observedNativeMethods": [
+    "_version()",
+    "_init(int,char**)",
+    "_addFont(const char*)",
+    "_load(const char*,const char*,uint32_t,bool)",
+    "_generateExcerpts(uintptr_t)",
+    "_title(uintptr_t)",
+    "_npages(uintptr_t,int)",
+    "_saveXml(uintptr_t,int)",
+    "_saveMsc(uintptr_t,bool,int)",
+    "_saveSvg(uintptr_t,int,bool,int)",
+    "_savePositions(uintptr_t,bool,int)",
+    "_saveMetadata(uintptr_t)",
+    "_destroy(uintptr_t)"
+  ],
+  "nativeApiLimitation": "Pinned web wrapper exposes open/layout/render/export only; no supported pitch/rhythm/chord/lyric/measure command or hit-test API."
 }

@@ -1,6 +1,6 @@
 # Compile and qualify the Windows-built engine runtime
 
-Prerequisites: [FINISHING_PLAN](FINISHING_PLAN.md), [WINDOWS_SETUP](WINDOWS_SETUP.md), [BUILD](BUILD.md). These tasks expand EB01/EB02. No complete engine compile or browser-worker test has run at this checkpoint. Commands below are implementation instructions, not recorded successes unless explicitly identified as existing evidence.
+Prerequisites: [FINISHING_PLAN](FINISHING_PLAN.md), [WINDOWS_SETUP](WINDOWS_SETUP.md), [BUILD](BUILD.md). These tasks expand EB01/EB02. The pinned native target has compiled locally and the Node load/layout/render/export/reopen smoke passed on the supplied score. This checkpoint does not include real browser-worker qualification. RT01 has local evidence; RT02–RT05 remain open. Commands and remaining tests below are not passed unless called out explicitly.
 
 ## RT01 — Compile the actual native target and inventory outputs
 
@@ -23,12 +23,12 @@ Prerequisites: [FINISHING_PLAN](FINISHING_PLAN.md), [WINDOWS_SETUP](WINDOWS_SETU
      ```
 
   3. The existing directory is configured as Release. Start with four jobs to bound memory; lower to two/one on observed pressure. Do not assume a high CPU count permits equally high parallel compilation.
-  4. Implement `build-windows.ps1` with explicit source/build/configuration/patch identity checks, sequential failure propagation and log capture. Do not invoke upstream's Makefile or `npm run build`, whose scripts assume Unix shell tools and perform unpinned installs. Never report a copy/bundle success after compilation failed.
+  4. `engine/build/build-windows.ps1` now wraps configuration/build, captures the complete log and validates the three emitted runtime files. Its current checks do not yet compare every tool/patch identity against a signed manifest; retain that as a reproducibility follow-up. Do not invoke upstream's Makefile or `npm run build`, whose scripts assume Unix shell tools and perform unpinned installs. Never report a copy/bundle success after compilation failed.
   5. Diagnose the first compiler/linker failure before making a portability patch. Record file, command, target, error and smallest source change. Do not disable audio or native modules merely to shorten the initial proof; the baseline still initializes some of these services.
   6. Inventory every emitted runtime file. Source currently sets `.lib.js` executable suffix, ES module output, a modularized factory and EMBED_PRELOADS=OFF; confirm actual loader/WASM/data filenames and dependencies from output, rather than hardcoding this prediction. Exclude symbol maps from production assets unless deliberately needed.
-  7. Add an initial symbol ledger recording the candidate source paths, actual native signatures, prerequisites, ownership and tests. Record public wrappers separately from internal native methods. A candidate symbol is not an implemented project command.
+  7. `engine/upstream.lock.json` now records the observed wrapper signatures and local artifact hashes. This ledger is not a project command API: the pinned wrapper exposes no editing/history/hit-test methods. Keep public wrappers separate from internal native methods in the next bridge-specific ledger.
 - **Testing requirements:** Actual target compile/link exits zero; missing compiler/configure failure propagates; no stale artifact reuse after a failed build; loaded asset inventory agrees with emitted files. Generated files remain ignored.
-- **Acceptance criteria:** Real loader, WASM and required preload files exist from this source/toolchain; logs identify the build and no custom edit code is represented as upstream functionality.
+- **Acceptance criteria:** **Met locally** for a Windows Release compile: loader, WASM and preload data exist from the pinned source/toolchain, the real-score Node smoke passed, and no custom edit code is represented as upstream functionality. Browser deployment/reproduction qualification remains pending.
 
 ## RT02 — Prove and repair Qt worker lifecycle
 

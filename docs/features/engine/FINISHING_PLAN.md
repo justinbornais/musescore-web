@@ -60,10 +60,10 @@ The first RT04 harness is restricted to tiny authored, trusted fixtures before p
 ## First implementation session
 
 1. Read AGENTS, PROGRESS, this page, RT01 and APP01. Do not reinstall the toolchain merely because older historical reports say it is absent.
-2. Run the existing verification/configure drivers; compile the actual `webmscore` target using RT01. Keep full logs locally under ignored `engine/.build`, and report the first actual failure.
-3. Complete the real Qt application/worker probe in RT02. The current XML/SVG smoke intentionally creates no QCoreApplication and cannot satisfy this gate.
+2. RT01 now compiles the actual `webmscore` target through `engine/build/build-windows.ps1`; keep logs under ignored `engine/.build`. See [PROGRESS](../../PROGRESS.md) for the first-run failures, checked portability patches and passing evidence. Preserve a corresponding-source rebuild before release.
+3. Complete the real Qt application/module-worker probe in RT02. The current Node score smoke initializes Qt, but uses a Node `window` alias and cannot satisfy worker lifecycle or browser qualification.
 4. Advance one task/commit at a time. Record exact source/patch/toolchain IDs, command exit codes, fixture IDs and observed results in PROGRESS. Run the task's relevant checks before claiming it done.
-5. When a native uncertainty is resolved, record the exact callable signature and owning source file in the symbol ledger; replace a hypothesis with executable evidence. Never invent an API to make the plan appear implementable.
+5. The first wrapper ledger now lives in `engine/upstream.lock.json`; it confirms that upstream exposes load/layout/render/export only. Implement and review project edit bindings separately, recording exact callable signatures and owning source paths. Never invent an API to make the plan appear implementable.
 
 ## Meaning of working condition
 

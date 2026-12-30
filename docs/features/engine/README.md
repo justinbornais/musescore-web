@@ -1,6 +1,6 @@
 # Browser engine implementation specification
 
-Date: 2026-12-29. Status: detailed implementation design, not compiled or certified engine code. These specifications expand E01/E02/F01/E03/C01/F02 in [IMPLEMENTATION](../../IMPLEMENTATION.md). The screenshot shows the current disabled entry screen; the target here is loading and editing existing native scores. Creating a blank score remains outside the approved initial scope.
+Date: 2026-12-29. Status: detailed implementation design. A pinned local native build and Node score-render/export smoke now pass; browser runtime and editing remain uncertified. These specifications expand E01/E02/F01/E03/C01/F02 in [IMPLEMENTATION](../../IMPLEMENTATION.md). The screenshot shows the current disabled entry screen; the target here is loading and editing existing native scores. Creating a blank score remains outside the approved initial scope.
 
 ## Reading map
 

@@ -9,7 +9,24 @@ Updated: 2026-12-29. This file records actual work; the roadmap is not a complet
 - Research reviewed public tool/source/license documentation; browser-only native rendering is established by upstream capability, but this project's editing implementation has not been proven.
 - Owner confirmed Q1 (4.x first, 3.x later), Q2 (preserve complex content/restrict unsafe edits) and Q3 (GPL acceptable).
 
-The planning phase installed no dependencies. Subsequent work completed the minimal React/Vite shell, typed foundational contracts and diagnostics. The investigation corrected the desktop-export diagnosis. There is still no file admission, editing UI, C++ bridge, engine build, browser benchmark or score application test coverage.
+The planning phase installed no dependencies. Subsequent work completed the minimal React/Vite shell, typed foundational contracts and diagnostics. The investigation corrected the desktop-export diagnosis. There is still no file admission, editing UI, custom C++ editing bridge, browser-worker validation, browser benchmark or score application UI test coverage. A local full native WASM build and Node score smoke are now recorded below.
+
+## Native WASM build and real-score smoke (2026-12-29)
+
+- **RT01 — DONE locally.** Added `engine/build/build-windows.ps1`, which reruns source/configure checks, builds the pinned `webmscore` target, captures `engine/.build/native-build.log`, and fails if the JS/WASM/data artifacts are missing. Fixed three observed Windows-specific upstream build defects through checked, idempotent configure-time patches: invalid install-prefix quoting, platform detection missing `em++.bat`/the Emscripten CMake flag, and shell quoting of list-valued Emscripten settings. No engine feature flags were disabled.
+- Windows Git checked out five upstream font metadata symlinks as one-line filenames. `prepare-source-windows.ps1` now recognizes only tracked Git symlink entries, validates their sibling target, and materializes their contents; repeated runs skip already materialized JSON.
+- **Native score smoke passed.** `engine/tests/webmscore-smoke.mjs` instantiated the generated module in Node, initialized MuseScore, loaded the owner-provided `CBW 304 - Awake, Awake; Fling off the Night.mscz`, laid out one page, rendered 775,003 bytes of SVG, exported a 111,952-byte MSCZ and reopened the exported MSCZ with one or more pages. The input file SHA-256 was unchanged. The native log reported all 29 embedded fonts loaded and no metadata parse errors after rebuilding the preload package.
+- Generated artifacts remain ignored and local under `engine/.build/native-configure`. `engine/upstream.lock.json` records the exact source commit, artifact hashes and observed native wrappers. They are not published by Pages.
+- **RT02 — PENDING.** The Node smoke uses a `window` alias for Emscripten packaging and is not evidence of a real browser module worker, timer lifecycle or safe Qt application disposal. The prior QtCore worker timer issue remains open.
+- **RT03 — PARTIAL.** The native runtime loads the bundled Leland font in Node; no browser worker, font substitution or missing-font test has run.
+- **RT04 — PARTIAL.** Load/layout/SVG/save/reopen now pass against the provided local score. No independent document graph/schema/capability inventory, admitted adversarial corpus or desktop fidelity comparison has run.
+- **NE01–NE08 / APP01–APP09 — NOT COMPLETE.** Source inspection confirmed the pinned wrapper has load/layout/export but no safe edit, hit-test, history or capability API. Score editor remains the disabled landing screen. These require native bridge implementation/proof and application integration; they are not implied by successful compile/render.
+- Validation: `npm run check` passed (13 existing tests); `npm run build` passed; native score smoke passed. A first formatting run failed for the new JS test/package script changes; Prettier fixed those files and the full check passed on rerun.
+- **Outstanding implementation blocker:** mandatory pitch, rhythm, chord-tone, harmony, lyric and measure operations, plus undo, require reviewed C++ bindings against MuseScore native commands. The upstream public wrapper cannot satisfy the editor by itself. Do not mark editing tasks done or enable the UI until NE01–NE08 and E03 have real native evidence.
+
+## Earlier recovery investigation checkpoint
+
+The following bullets preserve the investigation results as recorded before the native build in the section above; statements about an unbuilt candidate or configure-only evidence are historical and superseded by the later RT01 entry.
 
 ## Recovery investigation completed
 
@@ -70,7 +87,7 @@ Publishing history: documentation, tooling, UI test, contract and Windows setup 
 | B03 | Native writer preservation of styles/parts/unknown package entries unverified           | F02 semantic/resource comparisons                                  |
 | B04 | Browser memory/latency and duplicate-engine validation footprint unknown                | E01/E03/G02 measurements                                           |
 | B05 | Native rhythm/TPC/links/geometry binding feasibility unknown                            | E02 and command regression suites                                  |
-| B06 | Exact engine/tool/font licenses and reproducible release assets not inventoried         | E01/G02; GPL accepted but artifact compliance still needs evidence |
+| B06 | Exact engine/tool/font licenses and reproducible browser release assets not inventoried | E01/G02; GPL accepted but artifact compliance still needs evidence |
 | B07 | Native Windows tools are ready; full engine artifact and worker runtime remain unproven | E01 build and worker initialization tests; see WINDOWS_SETUP       |
 | B08 | Native engine bridge and editor are not implemented                                     | E01/E02/E03 hard gates, then the feature roadmap                   |
 
