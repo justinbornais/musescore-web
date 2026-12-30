@@ -167,6 +167,47 @@ export function reduceRational(value: Rational): Rational {
   return { numerator: value.numerator / divisor, denominator: value.denominator / divisor };
 }
 
+function rationalFromBigInt(numerator: bigint, denominator: bigint): Rational {
+  if (denominator <= 0n) throw new RangeError('Invalid rational value');
+  const abs = (value: bigint) => (value < 0n ? -value : value);
+  let left = abs(numerator);
+  let right = denominator;
+  while (right !== 0n) [left, right] = [right, left % right];
+  const divisor = left || 1n;
+  const reducedNumerator = numerator / divisor;
+  const reducedDenominator = denominator / divisor;
+  if (
+    reducedNumerator > BigInt(Number.MAX_SAFE_INTEGER) ||
+    reducedNumerator < BigInt(Number.MIN_SAFE_INTEGER) ||
+    reducedDenominator > BigInt(Number.MAX_SAFE_INTEGER)
+  ) {
+    throw new RangeError('Rational result exceeds the safe integer range');
+  }
+  return { numerator: Number(reducedNumerator), denominator: Number(reducedDenominator) };
+}
+
+export function addRational(left: Rational, right: Rational): Rational {
+  reduceRational(left);
+  reduceRational(right);
+  const a = BigInt(left.numerator);
+  const b = BigInt(left.denominator);
+  const c = BigInt(right.numerator);
+  const d = BigInt(right.denominator);
+  return rationalFromBigInt(a * d + c * b, b * d);
+}
+
+export function subtractRational(left: Rational, right: Rational): Rational {
+  return addRational(left, { numerator: -right.numerator, denominator: right.denominator });
+}
+
+export function compareRational(left: Rational, right: Rational): -1 | 0 | 1 {
+  reduceRational(left);
+  reduceRational(right);
+  const a = BigInt(left.numerator) * BigInt(right.denominator);
+  const b = BigInt(right.numerator) * BigInt(left.denominator);
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 export type CleanToken = string | null;
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -193,6 +234,63 @@ function requestIdentifier(value: unknown): boolean {
 
 function integer(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
+}
+
+function wellFormedUnicode(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
+      index += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function normalizePlainText(value: unknown, allowTabAndLineFeed: boolean): string | null {
+  if (typeof value !== 'string') return null;
+  const normalized = value.replace(/\r\n?/gu, '\n');
+  if (!wellFormedUnicode(normalized)) return null;
+  let controls: RegExp;
+  if (allowTabAndLineFeed) {
+    // eslint-disable-next-line no-control-regex -- reject XML controls while allowing LF and TAB.
+    controls = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u;
+  } else {
+    // eslint-disable-next-line no-control-regex -- harmony text cannot contain controls.
+    controls = /[\u0000-\u001f\u007f-\u009f]/u;
+  }
+  return controls.test(normalized) ? null : normalized;
+}
+
+export function normalizeCommandText(value: unknown): Command | null {
+  if (!record(value)) return null;
+  if (value.kind === 'setHarmony' && typeof value.text === 'string') {
+    const text = normalizePlainText(value.text, false);
+    if (text === null) return null;
+    const command = { ...value, text };
+    return validCommand(command) ? command : null;
+  }
+  if (value.kind === 'setLyric' && typeof value.text === 'string') {
+    const text = normalizePlainText(value.text, true);
+    if (text === null) return null;
+    const command = { ...value, text };
+    return validCommand(command) ? command : null;
+  }
+  return validCommand(value) ? value : null;
+}
+
+function validBasename(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length === 0 || !wellFormedUnicode(value)) return false;
+  return (
+    [...value].length <= 240 &&
+    value !== '.' &&
+    value !== '..' &&
+    // eslint-disable-next-line no-control-regex -- filenames cannot contain separators or controls.
+    !/[\\/\u0000-\u001f\u007f-\u009f]/u.test(value)
+  );
 }
 
 function pitch(value: Record<string, unknown>): boolean {
@@ -248,6 +346,7 @@ function validCommand(value: unknown): value is Command {
         exactKeys(value, ['kind', 'anchorId', 'text']) &&
         id(value.anchorId) &&
         typeof value.text === 'string' &&
+        wellFormedUnicode(value.text) &&
         [...value.text].length <= 256 &&
         // eslint-disable-next-line no-control-regex -- user-entered notation text must reject control characters.
         !/[\u0000-\u001f\u007f-\u009f]/u.test(value.text)
@@ -258,9 +357,9 @@ function validCommand(value: unknown): value is Command {
         id(value.chordId) &&
         integer(value.verse, 1, 8) &&
         typeof value.text === 'string' &&
+        wellFormedUnicode(value.text) &&
         [...value.text].length <= 1024 &&
-        // eslint-disable-next-line no-control-regex -- preserve ordinary whitespace while rejecting XML controls.
-        !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(value.text) &&
+        normalizePlainText(value.text, true) === value.text &&
         typeof value.syllabic === 'string' &&
         ['single', 'begin', 'middle', 'end'].includes(value.syllabic)
       );
@@ -293,11 +392,12 @@ export function validMethodParams(method: Method, params: unknown): boolean {
     case 'open':
       return (
         exactKeys(params, ['name', 'format', 'bytes']) &&
-        typeof params.name === 'string' &&
-        params.name.length > 0 &&
-        params.name.length <= 240 &&
+        validBasename(params.name) &&
         (params.format === 'mscx' || params.format === 'mscz') &&
-        params.bytes instanceof ArrayBuffer
+        params.name.toLowerCase().endsWith(`.${params.format}`) &&
+        params.bytes instanceof ArrayBuffer &&
+        params.bytes.byteLength > 0 &&
+        params.bytes.byteLength <= INPUT_LIMITS.maxFileBytes
       );
     case 'queryMeasure':
       return exactKeys(params, ['measureId']) && id(params.measureId);

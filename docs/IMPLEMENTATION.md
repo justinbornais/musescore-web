@@ -1,5 +1,7 @@
 # Dependency-aware implementation roadmap
 
+Current starting point: [RELEASE_COMPLETION](RELEASE_COMPLETION.md) consolidates the remaining RC01–RC12 implementation and publication steps; [API_COMPLETION](features/engine/API_COMPLETION.md) gives the missing method/result contracts and code paths. These tasks map to the original roadmap below and the RT/NE/APP packet; no existing requirement is removed.
+
 Implementation was authorized after planning, but the initial attempt stopped during I01. Read [TROUBLESHOOTING](TROUBLESHOOTING.md) and [PROGRESS](PROGRESS.md) before resuming. The report gives the ordered recovery sequence and source pointers for I01/I02/E01/E02/F01/E03; original task acceptance criteria below still apply. Partial tooling and source inspection do not satisfy these tasks. Each task is intended to be independently reviewable; split further if needed without changing semantics. Never mark a native proof complete using a mock.
 
 ## Phase 0 — foundation

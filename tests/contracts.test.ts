@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { isEngineRequest, reduceRational, validMethodParams } from '../src/domain/contracts';
+import {
+  addRational,
+  compareRational,
+  isEngineRequest,
+  normalizeCommandText,
+  reduceRational,
+  subtractRational,
+  validMethodParams,
+} from '../src/domain/contracts';
 
 describe('engine protocol validation', () => {
   it('accepts a valid typed envelope with revision zero', () => {
@@ -45,6 +53,67 @@ describe('engine protocol validation', () => {
     ).toThrow(RangeError);
   });
 
+  it('performs exact rational arithmetic with checked safe-integer results', () => {
+    expect(addRational({ numerator: 1, denominator: 3 }, { numerator: 1, denominator: 6 })).toEqual(
+      {
+        numerator: 1,
+        denominator: 2,
+      },
+    );
+    expect(
+      subtractRational({ numerator: 1, denominator: 3 }, { numerator: 1, denominator: 2 }),
+    ).toEqual({
+      numerator: -1,
+      denominator: 6,
+    });
+    expect(
+      compareRational({ numerator: 1, denominator: 2 }, { numerator: 2, denominator: 4 }),
+    ).toBe(0);
+    expect(() =>
+      addRational(
+        { numerator: Number.MAX_SAFE_INTEGER, denominator: 1 },
+        { numerator: 1, denominator: 1 },
+      ),
+    ).toThrow(RangeError);
+  });
+
+  it('normalizes line endings once and rejects invalid Unicode/control text', () => {
+    expect(
+      normalizeCommandText({
+        kind: 'setLyric',
+        chordId: 'c1',
+        verse: 1,
+        text: 'one\r\ntwo',
+        syllabic: 'begin',
+      }),
+    ).toMatchObject({ text: 'one\ntwo' });
+    expect(
+      normalizeCommandText({
+        kind: 'setHarmony',
+        anchorId: 'e1',
+        text: 'C\rmaj7',
+      }),
+    ).toBeNull();
+    expect(
+      normalizeCommandText({
+        kind: 'setLyric',
+        chordId: 'c1',
+        verse: 1,
+        text: '\ud800',
+        syllabic: 'single',
+      }),
+    ).toBeNull();
+    expect(
+      normalizeCommandText({
+        kind: 'setLyric',
+        chordId: 'c1',
+        verse: 1,
+        text: 'bad\u0000text',
+        syllabic: 'single',
+      }),
+    ).toBeNull();
+  });
+
   it('requires revision tokens on edits, history changes, and exports', () => {
     const base = { protocol: 1, requestId: 'client_1:1', sessionId: 's1' };
     for (const method of ['execute', 'undo', 'redo', 'export'] as const) {
@@ -78,10 +147,20 @@ describe('engine protocol validation', () => {
 
   it('validates exact method payload shapes and rejects coercible values', () => {
     expect(
-      validMethodParams('open', { name: 'score.mscx', format: 'mscx', bytes: new ArrayBuffer(0) }),
+      validMethodParams('open', { name: 'score.mscx', format: 'mscx', bytes: new ArrayBuffer(1) }),
     ).toBe(true);
     expect(
       validMethodParams('open', { name: 'score.mscx', format: 'mscx', bytes: new Uint8Array() }),
+    ).toBe(false);
+    expect(
+      validMethodParams('open', {
+        name: '../score.mscx',
+        format: 'mscx',
+        bytes: new ArrayBuffer(1),
+      }),
+    ).toBe(false);
+    expect(
+      validMethodParams('open', { name: 'score.mscz', format: 'mscx', bytes: new ArrayBuffer(1) }),
     ).toBe(false);
     expect(
       validMethodParams('execute', {

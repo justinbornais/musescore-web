@@ -1,6 +1,32 @@
 # Project progress
 
-Updated: 2026-12-29. This file records actual work; the roadmap is not a completion report.
+Updated: 2026-12-30. This file records actual work; the roadmap is not a completion report.
+
+## Current documentation checkpoint (2026-12-30)
+
+- Added [RELEASE_COMPLETION](RELEASE_COMPLETION.md): twelve dependency-aware completion tasks mapping the existing RT/NE/APP roadmap to the actual remaining native runtime, API, file safety, editor UI, recovery, qualification and Pages publication work. Each task names objective, dependencies, references, affected components, implementation steps, tests and acceptance.
+- Added [API_COMPLETION](features/engine/API_COMPLETION.md): all thirteen missing worker method implementations, concrete result compositions, all ten native command paths, native ABI/ownership validation, replay/watchdog behavior and the existing reducer's race/export-token repairs.
+- Documented the real landing enablement contract and production artifact acquisition/verification, same-origin loader, source/notices, fresh-runner CI, exact-dist smoke and rollback. No additional owner clarification is required for the approved browser-only feature scope.
+- Corrected stale compile-only and `artifact:null` claims in current entry points, and linked API/data/UI/build guidance to the completion guide. The actual evidence remains the prior local native compile and Node score diagnostic; browser workers, editing and the production editor remain unfinished.
+- Documentation validation: local Markdown target links, balanced fences/table structure, all twelve task records, method/command coverage and dependency mapping are checked in this pass. No application code changed and no new application/native/browser/desktop test result is claimed.
+
+## API and state implementation slice (2026-12-30)
+
+### Worker request client component (2026-12-30)
+
+- Added `src/engine/EngineClient.ts`, the main-thread transport for one owning worker/session. It assigns random session/client identities and monotonic sequences, validates method arguments, normalizes command text, snapshots queued inputs and transfers only the client's open-buffer copy. One request is dispatched at a time; the queue is capped at eight requests and 40 MiB of pending file input.
+- Pending handlers/watchdogs are installed before posting. Initialize/open/layout use 30-second deadlines; other methods use 15 seconds, starting at dispatch. A timeout, malformed envelope/result/revision, worker error/messageerror or post failure terminates that client, detaches listeners, clears timers and rejects all active/queued work. No request is automatically retried. Disposal is idempotent; a successful close resolves before shutting down and rejecting queued work.
+- Every request requires a method result type guard. Exact response envelopes and known bounded AppErrors are checked internally; raw worker diagnostics are replaced by generic messages. Foreign sessions and completed replies are ignored; nonmonotonic/impossible revisions fault the client. Recoverable domain errors release the queue. The missing shared DTO guards must replace caller-local guards before production UI activation.
+- Added 16 controlled transport tests: serialized reads/mutations, immediate responses, text/copy isolation, invalid input, transfer ownership, queue byte/count limits, stale replies/sessions, revision faults, watchdog timing, domain/fatal errors, delivery failure, cancellation and successful/repeated close. `npm run check` passes all 41 tests; `npm run build` passes.
+- **APP04 / RC08 remain PARTIAL:** the client transport is implemented; the actual browser worker dispatcher, qualified Qt runtime, native `mw_*` exports, complete result DTO map/guards and production session orchestration remain missing. Controlled port tests do not qualify real native/browser integration. The client does not instantiate a mock engine or enable the landing screen.
+
+Follow-up worker boundary slice: `src/engine/NativeAbi.ts` implements the checked WasmRes memory transport for the five proposed project export names. It bounds header/payload ranges, copies before freeing, uses fatal UTF-8 and caller-provided DTO guards, refreshes heap views after growth, suppresses native diagnostics and permanently poisons a failed instance. Trap/invalid-heap paths avoid re-entering native memory; the future worker owner must terminate that instance. Unknown transport error codes fail closed until the native Ret mapping is implemented. `ReplayGuard.ts` reserves session/nonce/sequence, rejects in-flight/changed/evicted replays and caches defensive copies of the last 128 mutation responses using canonical payload fingerprints. Seven boundary tests cover these paths. These modules are not yet connected to a worker or real `mw_*` exports; NE01/APP04 remain partial. Full result DTO validation, the actual native C++ bridge and Qt/browser runtime remain next dependencies. No browser/native integration success is claimed by these unit tests.
+
+- Added checked `addRational`, `subtractRational` and `compareRational` helpers using BigInt intermediates and safe-number result bounds.
+- Added `normalizePlainText`/`normalizeCommandText` to normalize CRLF/CR once, reject lone surrogates and disallowed controls, and preserve tabs/LF for lyrics. `validMethodParams('open', ...)` now requires a safe basename whose suffix matches the format and a nonempty ArrayBuffer within the configured file-byte limit.
+- Workspace state now tags in-flight operations with an operation ID. Late open/fail/finish/export events from superseded operations are ignored. A newer content revision may correctly return to an earlier history token after undo. Export locks content changes, then acknowledges only the matching frozen revision/token; stale session/operation/token acknowledgments are ignored.
+- Added tests for rational overflow, text normalization and invalid Unicode, unsafe/mismatched filenames, stale operation events and export-token races. `npm run check` passes 18 tests and `npm run build` passes.
+- **C02 / APP01 remain PARTIAL.** Response DTO schemas/validators, operation identities on crash/checkpoint paths, client sequence replay state, FileGateway enforcement at every entry, and integration of normalized commands into a real request client remain unimplemented. Worker, native ABI, C01–C12 downstream tasks and landing enablement remain pending. This code does not enable or publish the editor.
 
 ## Completed
 

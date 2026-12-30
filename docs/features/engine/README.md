@@ -6,6 +6,8 @@ Date: 2026-12-29. Status: detailed implementation design. A pinned local native 
 
 Start the next implementation session at [FINISHING_PLAN](FINISHING_PLAN.md). Its [runtime port](RUNTIME_PORT.md), [native implementation](NATIVE_IMPLEMENTATION.md) and [editor implementation](EDITOR_IMPLEMENTATION.md) packets give current file-level tasks and tests without duplicating the normative ABI/musical algorithms below.
 
+For the current completion inventory and publication path, start at [RELEASE_COMPLETION](../../RELEASE_COMPLETION.md). For the exact missing native/worker API and result composition, use [API_COMPLETION](API_COMPLETION.md), then the task-specific algorithms linked here.
+
 | Implementing                                             | Read                              |
 | -------------------------------------------------------- | --------------------------------- |
 | Acquire/build/package WASM                               | [BUILD](BUILD.md)                 |

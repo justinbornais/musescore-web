@@ -2,6 +2,8 @@
 
 No HTTP application API is planned. Static assets use normal HTTPS GETs. This file specifies a **new project-owned interface**, not an existing webmscore API. See [ENGINE](features/ENGINE.md) for binding work and [DATABASE](DATABASE.md) for DTOs.
 
+Current implementation checklist: [API_COMPLETION](features/engine/API_COMPLETION.md) specifies every missing method/result, all ten native command paths, transport validation and state/replay repairs. Its typed result composition refines the result descriptions below. [RELEASE_COMPLETION](RELEASE_COMPLETION.md) connects these API tasks to runtime, UI and publishing gates. None of the methods below is connected to a production worker yet.
+
 Implementation detail packet: [native bridge/ABI](features/engine/BRIDGE.md), [command algorithms](features/engine/COMMANDS.md) and [worker/UI integration](features/engine/INTEGRATION.md). Current TypeScript request validation covers envelope and method/command shape, but complete response DTO validation, text normalization and replay/session state remain unfinished. [APP01 and APP04](features/engine/EDITOR_IMPLEMENTATION.md) specify the remaining code steps.
 
 ## Worker protocol v1

@@ -1,6 +1,6 @@
 # Reproducible native engine build
 
-Prerequisites: [packet overview](README.md), project [ENGINE](../ENGINE.md), [candidate lock](../../../engine/upstream.lock.json). This is a reproducible-build specification; no complete native engine build has validated the candidate recipe yet. A native [Windows toolchain setup](WINDOWS_SETUP.md) is now installed and has passed compiler/Qt XML smoke checks; that does not satisfy the engine proof gate.
+Prerequisites: [packet overview](README.md), project [ENGINE](../ENGINE.md), [candidate lock](../../../engine/upstream.lock.json). A complete local Windows native build and Node score render/export/reopen diagnostic now pass at `24dc51a`. Reproducible release packaging, real browser workers and editing are still unqualified; this specification describes those remaining obligations. See [RELEASE_COMPLETION RC11–RC12](../../RELEASE_COMPLETION.md) for fresh-runner artifact acquisition and publishing integration.
 
 Current implementation runbook: [RUNTIME_PORT](RUNTIME_PORT.md). RT01 gives the actual next compiler command, RT02 owns the QtCore timer/library rebuild proof, and RT03–RT05 own module-worker loading, native baseline service tests and reproducible packaging. [FINISHING_PLAN](FINISHING_PLAN.md) connects these tasks to the native/editor work.
 
@@ -67,7 +67,7 @@ manifestVersion: 1
 buildId: immutable source+patch+toolchain identity
 source: { repository, commit, tag, submodules: [{path,commit}] }
 patches: [{name,sha256}]
-toolchain: {imageDigest,emscripten,qtHost,qtTarget,cmake,ninja,node,npm}
+toolchain: {buildHost, imageDigest:null|string, emscripten,qtHost,qtTarget,cmake,ninja,node,npm}
 build: {configuration,threads:false,flags,initialMemory,maxMemory,stackSize}
 bridge: {abiVersion:1,protocolVersion:1,requiredExports:[...]}
 compatibility: {readerSchemas:[],writerSchema,certifiedFixtureSet}
@@ -77,6 +77,8 @@ sources: {matchingSourceArchive,buildInstructions,notices}
 ```
 
 Unknown writer schema blocks edited export; unknown schemas are never auto-advertised. Runtime checks manifest/protocol/build compatibility before initialization. Validate asset paths as relative within that build directory, never arbitrary URLs. Compile-time embedding or a release verification step checks asset hashes; do not confuse HTTPS delivery with source provenance. Serve assets from same origin using `new URL(..., import.meta.url)`/explicit base resolution verified against production layout.
+
+`buildHost` records the native OS/architecture and runner/tool installation identity. `imageDigest` is null for the approved native Windows build and populated only for an actually used container image. This field does not require installing Docker or WSL. Pin installed tool/archive checksums and build flags for native hosts.
 
 Ship GPL source and build material corresponding to actual binaries, Qt/transitive notices, and individual font licenses. Fonts must be loaded into native font database before first layout. Leland is the default/fallback preference; source styles remain unchanged. No license approval or font coverage is implied by the candidate lock.
 

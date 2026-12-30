@@ -23,6 +23,8 @@ This is a domain view, not an SQL schema. A measure spans the score; events have
 
 ## DTO schemas
 
+[API_COMPLETION](features/engine/API_COMPLETION.md) fixes the remaining method-result compositions, Snapshot/CommandResult/CompatibilityReport fields and capability maps. Implement those with the DTO fields below in one typed module. Document mode literals are `certifiedEditable` and `restrictedPreview`; rejected input never produces a ready DTO.
+
 | DTO             | Required fields                                                                                                                           |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | EngineInfo      | buildId, nativeBaseVersion, supportedSchemas[], protocolVersion, fontIds[], capabilities                                                  |

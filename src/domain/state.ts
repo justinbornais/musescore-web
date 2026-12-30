@@ -3,24 +3,37 @@ import type { AppError, DocumentState, OperationState } from './contracts';
 export interface WorkspaceState {
   document: DocumentState;
   operation: OperationState;
+  activeOperationId: string | null;
 }
 
 export const initialWorkspaceState: WorkspaceState = {
   document: { status: 'idle' },
   operation: { status: 'idle' },
+  activeOperationId: null,
 };
 
 export type WorkspaceAction =
-  | { type: 'beginOpen'; candidateName: string }
-  | { type: 'beginOperation'; status: 'initializing' | 'mutating' | 'layout' | 'exporting' }
-  | { type: 'failOperation'; error: AppError }
-  | { type: 'finishOperation' }
+  | { type: 'beginOpen'; operationId: string; candidateName: string }
+  | {
+      type: 'beginOperation';
+      operationId: string;
+      status: 'initializing' | 'mutating' | 'layout' | 'exporting';
+    }
+  | { type: 'failOperation'; operationId: string; error: AppError }
+  | { type: 'finishOperation'; operationId: string }
   | {
       type: 'openCommitted';
+      operationId: string;
       document: Extract<DocumentState, { status: 'ready' }>;
     }
   | { type: 'contentChanged'; sessionId: string; revision: number; contentToken: string }
-  | { type: 'exportOffered'; sessionId: string; expectedRevision: number }
+  | {
+      type: 'exportOffered';
+      operationId: string;
+      sessionId: string;
+      expectedRevision: number;
+      contentToken: string;
+    }
   | {
       type: 'recoveryRestored';
       sessionId: string;
@@ -35,24 +48,43 @@ export type WorkspaceAction =
 export function reduceWorkspace(state: WorkspaceState, action: WorkspaceAction): WorkspaceState {
   switch (action.type) {
     case 'beginOpen':
-      return { ...state, operation: { status: 'opening', candidateName: action.candidateName } };
+      return {
+        ...state,
+        activeOperationId: action.operationId,
+        operation: { status: 'opening', candidateName: action.candidateName },
+      };
     case 'beginOperation':
-      return { ...state, operation: { status: action.status } };
+      return {
+        ...state,
+        activeOperationId: action.operationId,
+        operation: { status: action.status },
+      };
     case 'failOperation':
-      return { ...state, operation: { status: 'error', error: action.error } };
+      return state.activeOperationId !== action.operationId
+        ? state
+        : { ...state, operation: { status: 'error', error: action.error } };
     case 'finishOperation':
-      return { ...state, operation: { status: 'idle' } };
+      return state.activeOperationId !== action.operationId
+        ? state
+        : { ...state, operation: { status: 'idle' }, activeOperationId: null };
     case 'openCommitted':
-      return { document: action.document, operation: { status: 'idle' } };
+      return state.activeOperationId !== action.operationId
+        ? state
+        : {
+            document: action.document,
+            operation: { status: 'idle' },
+            activeOperationId: null,
+          };
     case 'contentChanged': {
       const document = state.document;
       if (document.status !== 'ready' || document.sessionId !== action.sessionId) return state;
-      if (action.revision <= document.revision || action.contentToken === document.contentToken)
-        return state;
+      if (state.operation.status === 'exporting') return state;
+      if (action.revision <= document.revision) return state;
       return {
         ...state,
         document: { ...document, revision: action.revision, contentToken: action.contentToken },
         operation: { status: 'idle' },
+        activeOperationId: null,
       };
     }
     case 'exportOffered': {
@@ -60,13 +92,16 @@ export function reduceWorkspace(state: WorkspaceState, action: WorkspaceAction):
       if (
         document.status !== 'ready' ||
         document.sessionId !== action.sessionId ||
-        document.revision !== action.expectedRevision
+        action.expectedRevision !== document.revision ||
+        action.contentToken !== document.contentToken ||
+        state.activeOperationId !== action.operationId
       )
         return state;
       return {
         ...state,
-        document: { ...document, cleanToken: document.contentToken },
+        document: { ...document, cleanToken: action.contentToken },
         operation: { status: 'idle' },
+        activeOperationId: null,
       };
     }
     case 'recoveryRestored':
@@ -80,6 +115,7 @@ export function reduceWorkspace(state: WorkspaceState, action: WorkspaceAction):
           cleanToken: null,
         },
         operation: { status: 'idle' },
+        activeOperationId: null,
       };
     case 'engineCrashed':
       return {
@@ -89,8 +125,9 @@ export function reduceWorkspace(state: WorkspaceState, action: WorkspaceAction):
           recoveryAvailable: action.recoveryAvailable,
         },
         operation: { status: 'idle' },
+        activeOperationId: null,
       };
     case 'closeDocument':
-      return { document: { status: 'idle' }, operation: { status: 'idle' } };
+      return { ...initialWorkspaceState };
   }
 }

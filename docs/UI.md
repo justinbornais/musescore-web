@@ -2,6 +2,8 @@
 
 Minimal desktop notation editor, visually familiar to MuseScore without copying branding/assets. [REQUIREMENTS](REQUIREMENTS.md) owns behavior; [EDITING](features/EDITING.md) owns musical rules. Current implementation is a disabled landing screen. Follow [engine/UI integration](features/engine/INTEGRATION.md) before activating file loading or editing controls.
 
+The [release completion guide](RELEASE_COMPLETION.md) defines the precise boot/open/enablement contract and RC09–RC12 remaining UI/release tasks. The disabled attribute is a placeholder; enablement requires a working initialized runtime, actual open lifecycle and editor, and the documented native/release sign-off.
+
 ## Layout
 
 ```text

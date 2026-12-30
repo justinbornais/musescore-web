@@ -1,19 +1,19 @@
 # Finish the engine and editor from the current checkout
 
-This is the execution entry point after the Windows setup milestone `9e65e23`. It supplements the original roadmap; it does not replace the approved requirements or claim the editor is implemented. All RT/NE/APP tasks below are pending. Existing setup is evidence toward EB01/EB02, not completion of E01/E03.
+This packet supplements the original roadmap with detailed RT/NE/APP task instructions. Current starting point: [RELEASE_COMPLETION](../../RELEASE_COMPLETION.md) and [API_COMPLETION](API_COMPLETION.md). At `24dc51a`, RT01 has local compile evidence; RT03/RT04 have partial Node font/render/export evidence. RT02, the edit bridge, production application and release qualification remain open. E01/E03 are not signed off.
 
 ## Verified starting point
 
-| Exists and has been exercised                                                        | Does not exist or has not been proven                                                   |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| Emscripten 4.0.7; Qt 6.10.2 host/target/source; Windows environment/setup scripts    | Complete compiled MuseScore WASM and its audited runtime asset package                  |
-| Full candidate source and recursive submodules at the locked revision                | Browser worker initialization, timer dispatch, disposal and memory qualification        |
-| Compiled/installed offscreen QPA plugin; XML/SVG Qt WASM smoke                       | Native `mw_*` bridge, safe graph projections, hit testing and editing commands          |
-| Engine CMake configure/generate, including cached rerun                              | Production FileGateway, worker client, inspector, score viewport and native download    |
-| TS command unions, method request validation, rational reduction, pure state reducer | Complete result DTO validation, replay protection and integration of reducer into React |
-| Disabled landing screen, npm checks/build, Pages deployment                          | End-to-end editor qualification, recovery, preservation and certified schema matrix     |
+| Exists and has been exercised                                                         | Does not exist or has not been proven                                                   |
+| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Emscripten 4.0.7; Qt 6.10.2; complete local MuseScore WASM build and Node score smoke | Audited deployable runtime asset package and actual browser worker proof                |
+| Full candidate source and recursive submodules at the locked revision                 | Browser worker initialization, timer dispatch, disposal and memory qualification        |
+| Compiled/installed offscreen QPA plugin; XML/SVG Qt WASM smoke                        | Native `mw_*` bridge, safe graph projections, hit testing and editing commands          |
+| Engine CMake configure/generate, including cached rerun                               | Production FileGateway, worker client, inspector, score viewport and native download    |
+| TS command unions, method request validation, rational reduction, pure state reducer  | Complete result DTO validation, replay protection and integration of reducer into React |
+| Disabled landing screen, npm checks/build, Pages deployment                           | End-to-end editor qualification, recovery, preservation and certified schema matrix     |
 
-`engine/upstream.lock.json` correctly has `artifact: null` and empty `supportedSchemas`. Do not change those values based on a source constant, successful configure, toolchain smoke or desktop export alone. Installed tools and local generated outputs are not committed release inputs.
+`engine/upstream.lock.json` now records local JS/WASM/data hashes with `notForDeployment:true`; `supportedSchemas` remains empty. Do not advertise schema support or deployment readiness from the Node smoke alone. Installed tools and ignored generated outputs are not automatically available to CI; RC11/RT05 must provide the qualified release input.
 
 ## Read only the packet needed for the next task
 

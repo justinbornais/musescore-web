@@ -1,6 +1,6 @@
 # Architecture
 
-Planning baseline with Q1–Q3 confirmed in [REQUIREMENTS](REQUIREMENTS.md). Browser-only feasibility is conditional; see [RESEARCH](RESEARCH.md). A deployed React/Vite landing shell exists; no native engine or runtime backend exists. The [engine implementation packet](features/engine/README.md) specifies the build, ABI, commands and integration still required.
+Planning baseline with Q1–Q3 confirmed in [REQUIREMENTS](REQUIREMENTS.md). Browser-only editing feasibility is conditional; see [RESEARCH](RESEARCH.md). A deployed React/Vite landing shell and compiled local native WASM engine exist; Node render/export/reopen passed, but browser worker/editing integration is still missing. No runtime backend exists or is required by the approved design. [RELEASE_COMPLETION](RELEASE_COMPLETION.md) and [API_COMPLETION](features/engine/API_COMPLETION.md) identify the remaining implementation and publication work; the [engine packet](features/engine/README.md) contains detailed native algorithms.
 
 ## Decisions
 
