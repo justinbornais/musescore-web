@@ -85,7 +85,8 @@ test('CORS MSCZ URL automatically opens and remains natively editable', async ({
   await expect(page.getByRole('button', { name: /^(C♯4|D♭4)$/ })).toBeVisible();
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download MSCZ', exact: true }).click();
-  expect((await downloading).suggestedFilename()).toBe('An exercise-edited.mscz');
+  // WebKit GTK normalizes spaces in a browser-suggested download filename.
+  expect((await downloading).suggestedFilename()).toMatch(/^An[ _]exercise-edited\.mscz$/);
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 test('URL downloads omit existing cookies and referrers', async ({
