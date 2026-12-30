@@ -4,13 +4,14 @@ Date: 2026-12-29. Status: detailed implementation design, not compiled or certif
 
 ## Reading map
 
-| Implementing                                             | Read                          |
-| -------------------------------------------------------- | ----------------------------- |
-| Acquire/build/package WASM                               | [BUILD](BUILD.md)             |
-| Native ownership, bindings, RPC, validation              | [BRIDGE](BRIDGE.md)           |
-| Score traversal, exact timing, commands, restrictions    | [COMMANDS](COMMANDS.md)       |
-| Native load/render/export, page selection, UI activation | [INTEGRATION](INTEGRATION.md) |
-| Ordered small tasks and evidence gates                   | [TASKS](TASKS.md)             |
+| Implementing                                             | Read                              |
+| -------------------------------------------------------- | --------------------------------- |
+| Acquire/build/package WASM                               | [BUILD](BUILD.md)                 |
+| Install/activate the native Windows toolchain            | [WINDOWS_SETUP](WINDOWS_SETUP.md) |
+| Native ownership, bindings, RPC, validation              | [BRIDGE](BRIDGE.md)               |
+| Score traversal, exact timing, commands, restrictions    | [COMMANDS](COMMANDS.md)           |
+| Native load/render/export, page selection, UI activation | [INTEGRATION](INTEGRATION.md)     |
+| Ordered small tasks and evidence gates                   | [TASKS](TASKS.md)                 |
 
 Existing contracts remain authoritative: [API](../../API.md), [DATABASE](../../DATABASE.md), [EDITING](../EDITING.md), [NATIVE_FILES](../NATIVE_FILES.md), [UI](../../UI.md), [TESTING](../../TESTING.md). This packet refines how to implement those contracts; it does not silently broaden the initial editable subset. In a conflict fix the documents before coding the affected path.
 

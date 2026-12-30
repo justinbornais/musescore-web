@@ -1,6 +1,6 @@
 # Reproducible native engine build
 
-Prerequisites: [packet overview](README.md), project [ENGINE](../ENGINE.md), [candidate lock](../../../engine/upstream.lock.json). This is a reproducible-build specification; no local compiler run has validated the candidate recipe yet.
+Prerequisites: [packet overview](README.md), project [ENGINE](../ENGINE.md), [candidate lock](../../../engine/upstream.lock.json). This is a reproducible-build specification; no complete native engine build has validated the candidate recipe yet. A native [Windows toolchain setup](WINDOWS_SETUP.md) is now installed and has passed compiler/Qt XML smoke checks; that does not satisfy the engine proof gate.
 
 ## Observed build facts
 
@@ -21,7 +21,7 @@ The README requests Emscripten 4.0.7 and Qt 6.10.2 host `gcc_64` plus target `wa
 | `public/engine/<buildId>/`            | Only audited runtime assets and asset manifest, never source checkout                           |
 | `engine/.upstream/`, `engine/.build/` | Ignored local build inputs/output                                                               |
 
-Pin a Linux x86_64 CI environment initially. Windows/macOS developers consume the same released assets or run that build environment. Do not install WSL/Docker as an incidental application dependency. A build service/runner is not a runtime backend. Never commit full upstream source, toolchain installations or private scores.
+The original Linux x86_64 CI build remains a release reproducibility target. The owner approved native Windows development to avoid Docker/WSL; use [WINDOWS_SETUP](WINDOWS_SETUP.md), PowerShell drivers, the matching Windows Qt host kit and the same single-thread WASM target. Record build-host differences explicitly. No Dockerfile is required for the approved Windows setup. Do not install WSL/Docker as an incidental application dependency. A build service/runner is not a runtime backend. Never commit full upstream source, toolchain installations or private scores.
 
 ## Ordered source preparation
 
