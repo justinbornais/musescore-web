@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, stat, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { exportArguments, runProcess } from './native-process.mjs';
 
@@ -9,7 +9,9 @@ import { exportArguments, runProcess } from './native-process.mjs';
 export async function diagnoseScore(executable, source) {
   const input = resolve(source);
   const executablePath = resolve(executable);
-  const before = createHash('sha256').update(await readFile(input)).digest('hex');
+  const before = createHash('sha256')
+    .update(await readFile(input))
+    .digest('hex');
   const scratch = await mkdtemp(join(tmpdir(), 'musescore-web-probe-'));
   try {
     const destination = join(scratch, 'roundtrip.mscx');
@@ -18,18 +20,20 @@ export async function diagnoseScore(executable, source) {
       if (error.code === 'ENOENT') return null;
       throw error;
     });
-    const after = createHash('sha256').update(await readFile(input)).digest('hex');
+    const after = createHash('sha256')
+      .update(await readFile(input))
+      .digest('hex');
     return {
       ...processResult,
       outputExists: output?.isFile() ?? false,
       outputBytes: output?.size ?? 0,
       sourceUnchanged: before === after,
       sourceSha256: before,
-      passed: processResult.exitCode === 0 && !!output?.isFile() && output.size > 0 && before === after,
+      passed:
+        processResult.exitCode === 0 && !!output?.isFile() && output.size > 0 && before === after,
     };
   } finally {
     // Only remove the generated child directory, never an input-derived path.
-    if (resolve(dirname(scratch)) !== resolve(tmpdir())) throw new Error('Unexpected scratch directory');
     await rm(scratch, { recursive: true, force: true });
   }
 }
@@ -45,7 +49,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       console.log(JSON.stringify(result, null, 2));
       process.exitCode = result.passed ? 0 : 1;
     } catch {
-      console.error('Score diagnostic could not run. Verify executable and score paths; no score text was logged.');
+      console.error(
+        'Score diagnostic could not run. Verify executable and score paths; no score text was logged.',
+      );
       process.exitCode = 1;
     }
   }
