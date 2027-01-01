@@ -1,8 +1,12 @@
 # Project progress
 
-Updated: 2026-12-30. This file records actual work; the roadmap is not a completion report.
+Updated: 2027-01-01. This file records actual work; the roadmap is not a completion report.
 
 ## Current implemented state
+
+U05 viewer by default: DONE. Local and linked scores open with the score page and minimal controls. The pencil opens the existing editor for the same native session and defers the Inspector's first measure query until requested. The page and zoom carry over. Recovery restore resumes editing. This is a frontend change using the existing pinned engine.
+
+U05 verification: `npm run check` passed with 89 tests and one optional private test skipped. `npm run build` passed. `npx playwright test --reporter=line` reported 84 passed and eight optional private cases skipped across Chromium, Firefox, WebKit and Edge. The existing Windows WebKit cookie test retains its expected failure. A separate 320px Chromium touch check passed drag and drop, viewer layout and editor entry.
 
 U04 score gestures/notation shortcuts: DONE. Implemented score-only pointer-anchored Ctrl/Cmd wheel zoom, native vertical pitch drag, retained-selection chromatic/octave arrows, duration keys 1–8 and dots, four articulation shortcuts, basic slur add/remove and parsed flat chord roots. Optimized engine `native-338a0008e14bb7329d1af571` is published with source/hash provenance. See [INTERACTIONS](features/INTERACTIONS.md) for native ownership, safety and acceptance tests; final qualification is recorded below.
 
@@ -10,7 +14,7 @@ U03 URL-based opening: DONE. An encoded `url` query parameter automatically down
 
 The native browser editor is enabled and published at https://musescore.lab.justinbornais.ca/. See [RELEASE_REPORT](RELEASE_REPORT.md) for the authoritative feature/evidence map and deliberate restrictions. RC01–RC12 core delivery is implemented: native worker/runtime, typed contracts, projections, all ten edit families, native undo/history, bounded admission, verified export, UI, recovery, hash-pinned engine assets, Linux browser deployment tests and actual-origin open/edit/download verification. Earlier PENDING/BLOCKED tables describe historical checkpoints, not the current code.
 
-Current verification: 89 unit tests pass (one optional private test skipped without a local path); the complete production browser suite reports 80 passed and eight optional private tests skipped across Chromium, Firefox, WebKit and Edge. This includes the separately documented Windows WebKit expected-failure privacy check; Linux deployment CI retains its strict assertion. All 24 new interaction cases pass. Native 22-case command/history checks pass three real worker cycles. Two supplied-score tests independently pass browser editing, linked-part articulation/slur propagation, validated download and desktop MuseScore reopen with the original hash unchanged. Physical Safari/mobile, exhaustive EF corpus and maximum-size/low-memory profiling remain further compatibility qualification, not a disabled-editor dependency.
+U04 release verification: 89 unit tests pass (one optional private test skipped without a local path); the complete production browser suite reports 80 passed and eight optional private tests skipped across Chromium, Firefox, WebKit and Edge. This includes the separately documented Windows WebKit expected-failure privacy check; Linux deployment CI retains its strict assertion. All 24 new interaction cases pass. Native 22-case command/history checks pass three real worker cycles. Two supplied-score tests independently pass browser editing, linked-part articulation/slur propagation, validated download and desktop MuseScore reopen with the original hash unchanged. Physical Safari/mobile, exhaustive EF corpus and maximum-size/low-memory profiling remain further compatibility qualification, not a disabled-editor dependency.
 
 ## Historical documentation checkpoints (2026-12-30)
 

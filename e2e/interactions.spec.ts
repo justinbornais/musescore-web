@@ -20,6 +20,7 @@ async function open(page: Page, twoNotes = false) {
     await page
       .getByLabel('Open local MuseScore file')
       .setInputFiles(path.resolve('tests/fixtures/authored/basic.mscx'));
+  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   await page.getByRole('button', { name: 'C4', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Apply pitch', exact: true })).toBeEnabled();
 }

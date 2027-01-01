@@ -1,5 +1,7 @@
 # Editor UI
 
+Local and linked scores open in the viewer. The header shows the filename and a pencil labeled “Edit score.” Single-page scores need no navigation bar. On longer scores, Previous page and Next page change the sheet while the editing controls stay hidden. The pencil opens the editing toolbar, measure events and Inspector for the current native session and moves keyboard focus to Events. Zoom and the displayed page carry over. Recovery restore enters the editor so the recovered work can be saved.
+
 U04 score controls and their exact shortcuts are in [INTERACTIONS](features/INTERACTIONS.md) and the README shortcut table. Wheel zoom is confined to the score scroll area and stays anchored at the pointer. Pitch dragging previews locally and commits only on release; Escape/pointer cancellation or changed geometry cancels it. Native selection survives commands for repeated arrow/duration input. Browser text controls are excluded from notation shortcuts. The Inspector exposes articulations/slur add/remove and parsed flat chord roots.
 
 URL startup: an encoded `url` query parameter shows a linked-score progress/cancel/retry notice and opens through the normal native flow after readiness. File URLs show the expected basename and a local picker, with an explanation that filesystem access requires user selection. Errors preserve ordinary file opening. See [URL_OPEN](features/URL_OPEN.md).

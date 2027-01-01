@@ -47,6 +47,7 @@ test('private score articulation and slur propagate to linked parts and survive 
     await page.goto('/');
     await expect(page.getByRole('button', { name: 'Choose file', exact: true })).toBeEnabled();
     await page.getByLabel('Open local MuseScore file').setInputFiles(source);
+    await page.getByRole('button', { name: 'Edit score', exact: true }).click();
     await expect(page.getByRole('status')).toContainText('17 measures');
     const original = await audit();
     expect(original).toBeTruthy();
@@ -115,6 +116,7 @@ test('private supplied score edits downloads and reopens in desktop MuseScore', 
     await page.goto('/');
     await expect(page.getByRole('button', { name: 'Choose file', exact: true })).toBeEnabled();
     await page.getByLabel('Open local MuseScore file').setInputFiles(score);
+    await page.getByRole('button', { name: 'Edit score', exact: true }).click();
     await expect(page.getByRole('img')).toBeVisible();
     await expect(page.getByRole('status')).toContainText('17 measures');
     const notes = page.locator('.event-list button').filter({ hasText: /^[A-G][♯♭]*-?\d+$/ });

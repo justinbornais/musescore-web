@@ -114,7 +114,7 @@ export function useEditor() {
     });
   };
 
-  const open = async (file: File) => {
+  const open = async (file: File, mode: 'view' | 'edit' = 'view') => {
     if (locked.current) return;
     if (dirty && !window.confirm('Discard edits that have not been downloaded?')) return;
     if (file.size > 20 * 1024 * 1024) {
@@ -153,7 +153,8 @@ export function useEditor() {
       );
       const firstId = result.result.snapshot.score.measureIds[0];
       if (!firstId) throw new Error('No measures');
-      const detail = await rpc(client, 'queryMeasure', { measureId: firstId }, {});
+      const detail =
+        mode === 'edit' ? await rpc(client, 'queryMeasure', { measureId: firstId }, {}) : null;
       if (opening.current !== operationId) return;
       const previous = active.current;
       active.current = client;
@@ -172,7 +173,7 @@ export function useEditor() {
       setSnapshot(state);
       setLayout(geometry.result);
       setSvg(image.result.svg);
-      setMeasure(detail.result);
+      setMeasure(detail?.result ?? null);
       setPage(0);
       setSelected(null);
       setHits([]);
@@ -463,7 +464,7 @@ export function useEditor() {
     dispatch({ type: 'closeDocument' });
   };
   const restoreRecovery = async (file: File) => {
-    if (await open(file)) {
+    if (await open(file, 'edit')) {
       const client = active.current;
       if (!client) return;
       dispatch({

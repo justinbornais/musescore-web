@@ -54,6 +54,8 @@ footer {
 }
 .score-page img {
   user-select: none;
+}
+.score-page--interactive img {
   touch-action: none;
 }
 .recovery-panel {
@@ -82,10 +84,35 @@ footer {
 .page-tools button {
   margin: 0;
 }
+.topbar--viewer {
+  flex-wrap: nowrap;
+}
+.topbar--viewer strong {
+  white-space: nowrap;
+}
+.topbar--viewer .score-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar .edit-score {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  padding: 0;
+  background: #edf2ff;
+  color: #18376b;
+}
 .status-bar {
   padding: 10px 18px;
   background: #eef3ff;
   border-bottom: 1px solid var(--border);
+}
+.status-bar:empty {
+  padding: 0;
+  border: 0;
 }
 .error {
   display: flex;
@@ -112,6 +139,14 @@ footer {
 .score-area {
   min-width: 0;
   background: #e2e5eb;
+}
+.viewer {
+  flex: 1;
+  background: #e2e5eb;
+}
+.viewer .page-scroll {
+  max-width: 960px;
+  margin-inline: auto;
 }
 .page-tools {
   display: flex;

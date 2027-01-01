@@ -74,12 +74,15 @@ const linked = (source: string) => `/?${new URLSearchParams({ url: source })}`;
 test('CORS MSCZ URL automatically opens and remains natively editable', async ({ page }) => {
   page.on('dialog', (dialog) => void dialog.accept());
   await page.goto(linked(`${origin}/An%20exercise.mscz?download=1&token=authored-only`));
-  await expect(page.getByRole('button', { name: 'C4', exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Sheet music' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Score controls' })).toHaveCount(0);
   expect(requests).toHaveLength(1);
   expect(requests[0].url).toBe('/An%20exercise.mscz?download=1&token=authored-only');
   expect(requests[0].method).toBe('GET');
   expect(requests[0].headers.cookie).toBeUndefined();
   expect(requests[0].headers.referer).toBeUndefined();
+  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  expect(requests).toHaveLength(1);
   await page.getByRole('button', { name: 'C4', exact: true }).click();
   await page.getByRole('button', { name: 'Shift pitch 1', exact: true }).click();
   await expect(page.getByRole('button', { name: /^(C♯4|D♭4)$/ })).toBeVisible();
@@ -99,7 +102,7 @@ test('URL downloads omit existing cookies and referrers', async ({
   // the assertion visible as an expected platform failure; Linux CI must pass it.
   await context.addCookies([{ name: 'privateCookie', value: 'do-not-send', url: origin }]);
   await page.goto(linked(`${origin}/Exercise.mscz`));
-  await expect(page.getByRole('button', { name: 'C4', exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Sheet music' })).toBeVisible();
   expect(requests).toHaveLength(1);
   test.fail(
     browserName === 'webkit' && process.platform === 'win32',
@@ -112,12 +115,12 @@ test('follows a CORS redirect and supports explicit retry after an HTTP failure'
   page,
 }) => {
   await page.goto(linked(`${origin}/redirect.mscz`));
-  await expect(page.getByRole('button', { name: 'C4', exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Sheet music' })).toBeVisible();
   expect(requests.map((item) => item.url)).toEqual(['/redirect.mscz', '/Exercise.mscz']);
   await page.goto(linked(`${origin}/retry.mscz`));
   await expect(page.getByRole('region', { name: 'Linked score' })).toContainText('HTTP 503');
   await page.getByRole('button', { name: 'Retry linked score', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'C4', exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Sheet music' })).toBeVisible();
   expect(requests.filter((item) => item.url === '/retry.mscz')).toHaveLength(2);
 });
 test('cancellation prevents a late download from replacing a manually opened score', async ({
@@ -129,7 +132,7 @@ test('cancellation prevents a late download from replacing a manually opened sco
   await page
     .getByLabel('Open local MuseScore file')
     .setInputFiles(path.resolve('tests/fixtures/authored/basic.mscx'));
-  await expect(page.getByRole('button', { name: 'C4', exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Sheet music' })).toBeVisible();
   pending?.end(bytes);
   await expect(page.locator('header')).toContainText('basic.mscx');
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -149,7 +152,7 @@ test('file URLs explain filesystem access and offer the local picker', async ({ 
   const choosing = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Choose linked local file', exact: true }).click();
   await (await choosing).setFiles(path.resolve('tests/fixtures/authored/basic.mscx'));
-  await expect(page.getByRole('button', { name: 'C4', exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Sheet music' })).toBeVisible();
   expect(fileRequests).toEqual([]);
   expect(requests).toEqual([]);
 });
@@ -167,5 +170,5 @@ test('CORS, size and native admission failures keep local opening available', as
   await page
     .getByLabel('Open local MuseScore file')
     .setInputFiles(path.resolve('tests/fixtures/authored/basic.mscx'));
-  await expect(page.getByRole('button', { name: 'C4', exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Sheet music' })).toBeVisible();
 });

@@ -13,11 +13,15 @@ export function App() {
   const editor = useEditor();
   const linked = useScoreUrl(editor.ready, editor.open);
   const [draftDirty, setDraftDirty] = useState(false);
-  const discardDraft = () =>
-    !draftDirty || window.confirm('Discard inspector changes that have not been applied?');
-  const picker = useRef<HTMLInputElement>(null);
-  const { zoom, setZoom, viewport, content } = useScoreZoom(Boolean(editor.snapshot));
   const { snapshot, measure, layout, page } = editor;
+  const editing = measure !== null;
+  const discardDraft = () =>
+    !editing ||
+    !draftDirty ||
+    window.confirm('Discard inspector changes that have not been applied?');
+  const picker = useRef<HTMLInputElement>(null);
+  const editorHeading = useRef<HTMLHeadingElement>(null);
+  const { zoom, setZoom, viewport, content } = useScoreZoom(Boolean(editor.snapshot));
   const busy = editor.busy || linked.loading;
   const pageSize = layout?.pages[page];
   const selectionBounds = measure?.events
@@ -33,6 +37,9 @@ export function App() {
   );
   const selectedNote = selectedEvent?.notes.find((note) => note.id === editor.selected);
   useLayoutEffect(() => {
+    if (editing) editorHeading.current?.focus({ preventScroll: true });
+  }, [editing]);
+  useLayoutEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if (event.isComposing || editingText(event.target)) return;
       const control = event.ctrlKey || event.metaKey;
@@ -42,6 +49,7 @@ export function App() {
         setZoom(key === '0' ? 100 : zoom + (key === '-' ? -10 : 10));
         return;
       }
+      if (!editing) return;
       if (
         selectedEvent &&
         (selectedNote || editor.selected === selectedEvent.id) &&
@@ -133,17 +141,41 @@ export function App() {
         choose(event.dataTransfer.files);
       }}
     >
-      <header className="topbar">
+      <header className={`topbar${snapshot && !editing ? ' topbar--viewer' : ''}`}>
         <strong>MuseScore Web</strong>
-        <span>
+        <span className="score-name">
           {editor.workspace.document.status === 'ready'
             ? `${editor.workspace.document.filename}${editor.dirty ? ' • Unsaved edits' : ''}`
-            : 'Local score editor'}
+            : 'Local sheet music'}
         </span>
         <button disabled={!editor.ready || busy} onClick={() => picker.current?.click()}>
           Open
         </button>
-        {snapshot && (
+        {snapshot && !editing && (
+          <button
+            className="edit-score"
+            type="button"
+            aria-label="Edit score"
+            title="Edit score"
+            disabled={busy || editor.crashed}
+            onClick={() => void editor.chooseMeasure(0)}
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m15 5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z" />
+            </svg>
+          </button>
+        )}
+        {snapshot && editing && (
           <>
             <button
               disabled={busy || editor.crashed || !snapshot.canUndo}
@@ -200,7 +232,9 @@ export function App() {
             : editor.initializing
               ? 'Starting score engine…'
               : snapshot
-                ? `${snapshot.score.staves.length} staves · ${snapshot.score.measureIds.length} measures · ${editor.dirty ? 'Edits not downloaded' : 'Ready'}`
+                ? editing
+                  ? `${snapshot.score.staves.length} staves · ${snapshot.score.measureIds.length} measures · ${editor.dirty ? 'Edits not downloaded' : 'Ready'}`
+                  : ''
                 : editor.ready
                   ? 'Ready to open a local MuseScore file.'
                   : 'Starting score engine…'}
@@ -257,6 +291,7 @@ export function App() {
         <div className="error" role="alert">
           The engine stopped. Your original file remains available.
           <button onClick={() => void editor.reopenOriginal()}>Reopen original</button>
+          {!editing && <button onClick={editor.downloadOriginal}>Download original</button>}
         </div>
       )}
       {editor.workspace.operation.status === 'opening' && (
@@ -282,47 +317,49 @@ export function App() {
           {!editor.ready && !editor.initializing && (
             <button onClick={() => void editor.initialize()}>Retry engine</button>
           )}
-          <p className="privacy">
-            Your score stays in this browser. Download your edited score when finished.
-          </p>
+          <p className="privacy">Your score stays in this browser.</p>
         </section>
       )}
-      {snapshot && measure && layout && pageSize && (
-        <div className="editor-grid">
+      {snapshot && layout && pageSize && (
+        <div className={editing ? 'editor-grid' : 'viewer'}>
           <section className="score-area" aria-label="Score viewport">
-            <nav className="page-tools" aria-label="Page and zoom">
-              <button
-                disabled={busy || editor.crashed || page === 0}
-                onClick={() => {
-                  if (discardDraft()) void editor.choosePage(page - 1);
-                }}
-              >
-                Previous page
-              </button>
-              <span>
-                Page {page + 1} of {layout.pages.length}
-              </span>
-              <button
-                disabled={busy || editor.crashed || page + 1 === layout.pages.length}
-                onClick={() => {
-                  if (discardDraft()) void editor.choosePage(page + 1);
-                }}
-              >
-                Next page
-              </button>
-              <label>
-                Zoom
-                <select value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
-                  {[...new Set([50, 75, 100, 125, 150, 200, zoom])]
-                    .sort((a, b) => a - b)
-                    .map((value) => (
-                      <option key={value} value={value}>
-                        {value}%
-                      </option>
-                    ))}
-                </select>
-              </label>
-            </nav>
+            {(editing || layout.pages.length > 1) && (
+              <nav className="page-tools" aria-label={editing ? 'Page and zoom' : 'Pages'}>
+                <button
+                  disabled={busy || editor.crashed || page === 0}
+                  onClick={() => {
+                    if (discardDraft()) void editor.choosePage(page - 1);
+                  }}
+                >
+                  Previous page
+                </button>
+                <span>
+                  Page {page + 1} of {layout.pages.length}
+                </span>
+                <button
+                  disabled={busy || editor.crashed || page + 1 === layout.pages.length}
+                  onClick={() => {
+                    if (discardDraft()) void editor.choosePage(page + 1);
+                  }}
+                >
+                  Next page
+                </button>
+                {editing && (
+                  <label>
+                    Zoom
+                    <select value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
+                      {[...new Set([50, 75, 100, 125, 150, 200, zoom])]
+                        .sort((a, b) => a - b)
+                        .map((value) => (
+                          <option key={value} value={value}>
+                            {value}%
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                )}
+              </nav>
+            )}
             <div className="page-scroll" ref={viewport}>
               <div ref={content} style={{ width: `${zoom}%`, minWidth: 280 }}>
                 <ScorePage
@@ -330,139 +367,155 @@ export function App() {
                   width={pageSize.width}
                   height={pageSize.height}
                   zoom={zoom}
-                  onDrag={(noteId, steps) => editor.execute({ kind: 'dragPitch', noteId, steps })}
-                  onHit={(x, y) => {
-                    return discardDraft() ? editor.hitTest(x, y) : Promise.resolve(null);
-                  }}
                   disabled={busy || editor.crashed}
-                  {...(selectionBounds?.page === page ? { selection: selectionBounds } : {})}
+                  {...(editing
+                    ? {
+                        interaction: {
+                          onDrag: (noteId: string, steps: number) =>
+                            editor.execute({ kind: 'dragPitch', noteId, steps }),
+                          onHit: (x: number, y: number) =>
+                            discardDraft() ? editor.hitTest(x, y) : Promise.resolve(null),
+                          selection: selectionBounds?.page === page ? selectionBounds : undefined,
+                        },
+                      }
+                    : {})}
                 />
               </div>
             </div>
           </section>
-          <aside aria-label="Score controls">
-            <section className="event-panel">
-              <h2>Events</h2>
-              <label>
-                Measure
-                <select
-                  disabled={busy || editor.crashed}
-                  value={measure.id}
-                  onChange={(event) =>
-                    discardDraft() &&
-                    void editor.chooseMeasure(snapshot.score.measureIds.indexOf(event.target.value))
-                  }
-                >
-                  {snapshot.score.measureIds.map((id, index) => (
-                    <option key={id} value={id}>
-                      {index + 1}
-                    </option>
+          {measure && (
+            <aside aria-label="Score controls">
+              <section className="event-panel">
+                <h2 ref={editorHeading} tabIndex={-1}>
+                  Events
+                </h2>
+                <label>
+                  Measure
+                  <select
+                    disabled={busy || editor.crashed}
+                    value={measure.id}
+                    onChange={(event) =>
+                      discardDraft() &&
+                      void editor.chooseMeasure(
+                        snapshot.score.measureIds.indexOf(event.target.value),
+                      )
+                    }
+                  >
+                    {snapshot.score.measureIds.map((id, index) => (
+                      <option key={id} value={id}>
+                        {index + 1}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <ol className="event-list">
+                  {measure.events.map((event) => (
+                    <li key={event.id}>
+                      <button
+                        disabled={busy || editor.crashed}
+                        aria-pressed={editor.selected === event.id}
+                        onClick={() => {
+                          if (discardDraft()) void editor.select(event.id);
+                        }}
+                      >
+                        {event.kind === 'rest' ? 'Rest' : 'Chord'} · staff{' '}
+                        {Number(event.staffId.split(':')[1]) + 1}, voice {event.voice + 1} ·{' '}
+                        {event.duration.numerator}/{event.duration.denominator}
+                      </button>
+                      {event.notes.map((note) => (
+                        <button
+                          key={note.id}
+                          disabled={busy || editor.crashed}
+                          aria-pressed={editor.selected === note.id}
+                          onClick={() => {
+                            if (discardDraft()) void editor.select(note.id);
+                          }}
+                        >
+                          {note.writtenPitch.step}
+                          {note.writtenPitch.alter > 0
+                            ? '♯'.repeat(note.writtenPitch.alter)
+                            : '♭'.repeat(-note.writtenPitch.alter)}
+                          {note.writtenPitch.octave}
+                        </button>
+                      ))}
+                      {event.harmonies.map((item) => (
+                        <button
+                          key={item.id}
+                          disabled={busy || editor.crashed}
+                          onClick={() => {
+                            if (discardDraft()) void editor.select(item.id);
+                          }}
+                        >
+                          Chord symbol: {item.plainText}
+                        </button>
+                      ))}
+                      {event.lyrics.map((item) => (
+                        <button
+                          key={item.id}
+                          disabled={busy || editor.crashed}
+                          onClick={() => {
+                            if (discardDraft()) void editor.select(item.id);
+                          }}
+                        >
+                          Lyric {item.verse}: {item.plainText}
+                        </button>
+                      ))}
+                    </li>
                   ))}
-                </select>
-              </label>
-              <ol className="event-list">
-                {measure.events.map((event) => (
-                  <li key={event.id}>
-                    <button
-                      disabled={busy || editor.crashed}
-                      aria-pressed={editor.selected === event.id}
-                      onClick={() => {
-                        if (discardDraft()) void editor.select(event.id);
-                      }}
-                    >
-                      {event.kind === 'rest' ? 'Rest' : 'Chord'} · staff{' '}
-                      {Number(event.staffId.split(':')[1]) + 1}, voice {event.voice + 1} ·{' '}
-                      {event.duration.numerator}/{event.duration.denominator}
-                    </button>
-                    {event.notes.map((note) => (
+                </ol>
+                {editor.hits.length > 1 && (
+                  <fieldset>
+                    <legend>Objects at this point</legend>
+                    {editor.hits.map((hit) => (
                       <button
-                        key={note.id}
-                        disabled={busy || editor.crashed}
-                        aria-pressed={editor.selected === note.id}
-                        onClick={() => {
-                          if (discardDraft()) void editor.select(note.id);
-                        }}
-                      >
-                        {note.writtenPitch.step}
-                        {note.writtenPitch.alter > 0
-                          ? '♯'.repeat(note.writtenPitch.alter)
-                          : '♭'.repeat(-note.writtenPitch.alter)}
-                        {note.writtenPitch.octave}
-                      </button>
-                    ))}
-                    {event.harmonies.map((item) => (
-                      <button
-                        key={item.id}
+                        key={hit.id}
                         disabled={busy || editor.crashed}
                         onClick={() => {
-                          if (discardDraft()) void editor.select(item.id);
+                          if (!discardDraft()) return;
+                          void editor.select(hit.id, hit.measureId);
+                          editor.setHits([]);
                         }}
                       >
-                        Chord symbol: {item.plainText}
+                        {hit.label}
                       </button>
                     ))}
-                    {event.lyrics.map((item) => (
-                      <button
-                        key={item.id}
-                        disabled={busy || editor.crashed}
-                        onClick={() => {
-                          if (discardDraft()) void editor.select(item.id);
-                        }}
-                      >
-                        Lyric {item.verse}: {item.plainText}
-                      </button>
-                    ))}
-                  </li>
-                ))}
-              </ol>
-              {editor.hits.length > 1 && (
-                <fieldset>
-                  <legend>Objects at this point</legend>
-                  {editor.hits.map((hit) => (
-                    <button
-                      key={hit.id}
-                      disabled={busy || editor.crashed}
-                      onClick={() => {
-                        if (!discardDraft()) return;
-                        void editor.select(hit.id, hit.measureId);
-                        editor.setHits([]);
-                      }}
-                    >
-                      {hit.label}
-                    </button>
-                  ))}
-                </fieldset>
-              )}
-            </section>
-            <Inspector
-              key={`${measure.id}:${editor.selected ?? ''}`}
-              measure={measure}
-              selected={editor.selected}
-              busy={busy}
-              editable={editable}
-              capabilities={snapshot.capabilities}
-              execute={editor.execute}
-              measureIds={snapshot.score.measureIds}
-              onDirtyChange={setDraftDirty}
-            />
-          </aside>
+                  </fieldset>
+                )}
+              </section>
+              <Inspector
+                key={`${measure.id}:${editor.selected ?? ''}`}
+                measure={measure}
+                selected={editor.selected}
+                busy={busy}
+                editable={editable}
+                capabilities={snapshot.capabilities}
+                execute={editor.execute}
+                measureIds={snapshot.score.measureIds}
+                onDirtyChange={setDraftDirty}
+              />
+            </aside>
+          )}
         </div>
       )}
-      <RecoveryPanel
-        engineBuildId={editor.buildId}
-        sessionId={
-          editor.workspace.document.status === 'ready' ? editor.workspace.document.sessionId : null
-        }
-        contentToken={snapshot?.contentToken ?? null}
-        busy={busy}
-        filename={
-          editor.workspace.document.status === 'ready' ? editor.workspace.document.filename : ''
-        }
-        save={editor.checkpoint}
-        restore={editor.restoreRecovery}
-      />
+      {(!snapshot || editing) && (
+        <RecoveryPanel
+          engineBuildId={editor.buildId}
+          sessionId={
+            editor.workspace.document.status === 'ready'
+              ? editor.workspace.document.sessionId
+              : null
+          }
+          contentToken={snapshot?.contentToken ?? null}
+          busy={busy}
+          filename={
+            editor.workspace.document.status === 'ready' ? editor.workspace.document.filename : ''
+          }
+          save={editor.checkpoint}
+          restore={editor.restoreRecovery}
+        />
+      )}
       <footer>
-        Local MuseScore editor ·{' '}
+        MuseScore Web ·{' '}
         <a href="https://github.com/justinbornais/musescore-web">Source and licenses</a>
         {' · '}
         <a href="/THIRD_PARTY_NOTICES.txt">Third party notices</a>

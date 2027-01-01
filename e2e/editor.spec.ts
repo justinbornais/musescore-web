@@ -19,7 +19,23 @@ test('native open edit history download and opt-in recovery', async ({ page, bas
   await page
     .getByLabel('Open local MuseScore file')
     .setInputFiles(path.resolve('tests/fixtures/authored/basic.mscx'));
-  await expect(page.getByRole('img')).toBeVisible();
+  const sheet = page.getByRole('img', { name: 'Sheet music' });
+  const edit = page.getByRole('button', { name: 'Edit score', exact: true });
+  await expect(sheet).toBeVisible();
+  await expect
+    .poll(() => sheet.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  const renderedPage = await sheet.getAttribute('src');
+  if (!renderedPage) throw new Error('The viewer has no rendered page URL');
+  await expect(page.getByRole('complementary', { name: 'Score controls' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Download MSCZ', exact: true })).toHaveCount(0);
+  await sheet.click();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.selection-overlay')).toHaveCount(0);
+  await edit.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Events', exact: true })).toBeFocused();
+  await expect(page.getByRole('img')).toHaveAttribute('src', renderedPage);
   await expect(page.getByRole('button', { name: 'C4', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'C4', exact: true }).click();
   await page.getByRole('button', { name: 'Shift pitch 1', exact: true }).click();
@@ -45,6 +61,32 @@ test('native open edit history download and opt-in recovery', async ({ page, bas
   expect(foreign).toEqual([]);
 });
 
+test('viewer navigates pages and keeps the current page when editing starts', async ({ page }) => {
+  const basic = await readFile('tests/fixtures/authored/basic.mscx', 'utf8');
+  const twoPages = basic.replace(
+    '<Measure><voice>',
+    '<Measure><LayoutBreak><subtype>page</subtype></LayoutBreak><voice>',
+  );
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Choose file', exact: true })).toBeEnabled();
+  await page.getByLabel('Open local MuseScore file').setInputFiles({
+    name: 'two-pages.mscx',
+    mimeType: 'application/xml',
+    buffer: Buffer.from(twoPages),
+  });
+  await expect(page.getByRole('navigation', { name: 'Pages', exact: true })).toContainText(
+    'Page 1 of 2',
+  );
+  await page.getByRole('button', { name: 'Next page', exact: true }).click();
+  await expect(page.getByRole('navigation', { name: 'Pages', exact: true })).toContainText(
+    'Page 2 of 2',
+  );
+  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
+  await expect(page.getByRole('navigation', { name: 'Page and zoom', exact: true })).toContainText(
+    'Page 2 of 2',
+  );
+});
+
 test('written pitch respects transposition and native tonal spelling on export', async ({
   page,
 }) => {
@@ -63,6 +105,7 @@ test('written pitch respects transposition and native tonal spelling on export',
     mimeType: 'application/xml',
     buffer: Buffer.from(transposing),
   });
+  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   await page.getByRole('button', { name: 'C4', exact: true }).click();
   await page.getByRole('combobox', { name: 'Step', exact: true }).selectOption('D');
   await page.getByRole('button', { name: 'Apply pitch', exact: true }).click();
@@ -88,6 +131,7 @@ test('rhythm conflicts preserve sounding neighbours and native history', async (
   await page
     .getByLabel('Open local MuseScore file')
     .setInputFiles(path.resolve('tests/fixtures/authored/basic.mscx'));
+  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   await page
     .getByRole('button', { name: /^Rest · staff/ })
     .first()
@@ -117,6 +161,7 @@ test('microtonal events expose protected controls and retain the original downlo
   await page
     .getByLabel('Open local MuseScore file')
     .setInputFiles({ name: 'microtonal.mscx', mimeType: 'application/xml', buffer: microtonal });
+  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   await page.getByRole('button', { name: 'C4', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Apply pitch', exact: true })).toBeDisabled();
   const waiting = page.waitForEvent('download');
@@ -135,6 +180,7 @@ test('score hit testing switches measures and unapplied inspector changes are gu
   await page
     .getByLabel('Open local MuseScore file')
     .setInputFiles(path.resolve('tests/fixtures/authored/basic.mscx'));
+  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   const measures = page.getByRole('combobox', { name: 'Measure', exact: true });
   await measures.selectOption({ label: '2' });
   await page
@@ -164,6 +210,7 @@ test('invalid replacement preserves the live score and keyboard selection remain
   await page
     .getByLabel('Open local MuseScore file')
     .setInputFiles(path.resolve('tests/fixtures/authored/basic.mscx'));
+  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   await expect(page.getByRole('button', { name: 'C4', exact: true })).toBeVisible();
   await page.getByLabel('Open local MuseScore file').setInputFiles({
     name: 'invalid.mscx',
@@ -175,6 +222,12 @@ test('invalid replacement preserves the live score and keyboard selection remain
   await page.getByRole('button', { name: 'C4', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Apply pitch', exact: true })).toBeEnabled();
+  await page
+    .getByLabel('Open local MuseScore file')
+    .setInputFiles(path.resolve('tests/fixtures/authored/basic.mscx'));
+  await expect(page.getByRole('img', { name: 'Sheet music' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit score', exact: true })).toBeEnabled();
+  await expect(page.getByRole('complementary', { name: 'Score controls' })).toHaveCount(0);
 });
 
 test('worker failure disables native actions and permits original-file rescue', async ({
@@ -194,6 +247,7 @@ test('worker failure disables native actions and permits original-file rescue', 
   await page
     .getByLabel('Open local MuseScore file')
     .setInputFiles(path.resolve('tests/fixtures/authored/basic.mscx'));
+  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   await page.getByRole('button', { name: 'C4', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Shift pitch 1', exact: true })).toBeEnabled();
   await page.evaluate(() => {
@@ -207,6 +261,7 @@ test('worker failure disables native actions and permits original-file rescue', 
   await expect(page.getByRole('button', { name: 'Download original', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Reopen original', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Reopen original', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   await page.getByRole('button', { name: 'C4', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Apply pitch', exact: true })).toBeEnabled();
 });
@@ -218,6 +273,7 @@ test('all ten inspector command families use native undo transactions', async ({
   await page
     .getByLabel('Open local MuseScore file')
     .setInputFiles(path.resolve('tests/fixtures/authored/basic.mscx'));
+  await page.getByRole('button', { name: 'Edit score', exact: true }).click();
   const idle = () => expect(page.getByRole('status')).not.toContainText('Working');
   const note = () => page.getByRole('button', { name: 'C4', exact: true }).click();
   const chord = () =>

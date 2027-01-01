@@ -7,21 +7,23 @@ export function ScorePage({
   svg,
   width,
   height,
-  onHit,
   disabled,
-  selection,
   zoom,
-  onDrag,
+  interaction,
 }: {
   svg: string;
   width: number;
   height: number;
-  onHit: (x: number, y: number) => Promise<NoteView | null>;
-  onDrag: (noteId: string, steps: number) => Promise<void>;
   zoom: number;
   disabled: boolean;
-  selection?: Bounds;
+  interaction?: {
+    onHit: (x: number, y: number) => Promise<NoteView | null>;
+    onDrag: (noteId: string, steps: number) => Promise<void>;
+    selection: Bounds | undefined;
+  };
 }) {
+  const interactive = Boolean(interaction);
+  const selection = interaction?.selection;
   const [url, setUrl] = useState('');
   const image = useRef<HTMLImageElement>(null);
   const epoch = useRef(0);
@@ -43,14 +45,15 @@ export function ScorePage({
   };
   useEffect(() => {
     cancel();
-  }, [svg, zoom]);
+  }, [svg, zoom, interactive]);
   useEffect(() => {
+    if (!interactive) return;
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') cancel();
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, []);
+  }, [interactive]);
   useEffect(() => {
     const sanitized = DOMPurify.sanitize(svg, {
       USE_PROFILES: { svg: true, svgFilters: false },
@@ -73,13 +76,13 @@ export function ScorePage({
   }, [svg]);
   return (
     <div
-      className={`score-page${disabled ? ' pending' : ''}`}
-      tabIndex={0}
-      role="group"
-      aria-label="Interactive score page"
+      className={`score-page${interactive ? ' score-page--interactive' : ''}${disabled ? ' pending' : ''}`}
+      tabIndex={interactive ? 0 : undefined}
+      role={interactive ? 'group' : undefined}
+      aria-label={interactive ? 'Interactive score page' : undefined}
       style={{ aspectRatio: `${width}/${height}` }}
       onPointerDown={(event) => {
-        if (disabled || event.button !== 0 || !image.current) return;
+        if (!interaction || disabled || event.button !== 0 || !image.current) return;
         const rectangle = image.current.getBoundingClientRect();
         event.preventDefault();
         event.currentTarget.focus({ preventScroll: true });
@@ -93,7 +96,7 @@ export function ScorePage({
           delta: 0,
           scale: height / rectangle.height,
           epoch: epoch.current,
-          pick: onHit(x, y).catch(() => null),
+          pick: interaction.onHit(x, y).catch(() => null),
         };
         gesture.current = current;
         void current.pick.then((note) => {
@@ -109,7 +112,7 @@ export function ScorePage({
       }}
       onPointerUp={async (event) => {
         const current = gesture.current;
-        if (!current || current.pointer !== event.pointerId) return;
+        if (!interaction || !current || current.pointer !== event.pointerId) return;
         gesture.current = null;
         setPreview(0);
         if (event.currentTarget.hasPointerCapture(event.pointerId))
@@ -123,7 +126,7 @@ export function ScorePage({
         )
           return;
         const steps = dragSteps(current.delta * current.scale, note.dragStep ?? 0);
-        if (steps) await onDrag(note.id, steps);
+        if (steps) await interaction.onDrag(note.id, steps);
       }}
       onPointerCancel={cancel}
       onLostPointerCapture={() => {
@@ -135,7 +138,11 @@ export function ScorePage({
           ref={image}
           src={url}
           draggable={false}
-          alt="Native score page. Use the event list to select notation with the keyboard."
+          alt={
+            interactive
+              ? 'Native score page. Use the event list to select notation with the keyboard.'
+              : 'Sheet music'
+          }
         />
       )}
       {selection && !disabled && (

@@ -59,6 +59,10 @@ Input scope follows confirmed Q1 and explicit E01 certification. Reject older/ne
 
 Preservation means semantic native objects/styles and certified resource payloads survive outside the intended edit. After editing, XML formatting/ZIP compression/generated caches may change. Pixel-identical desktop layout and arbitrary third-party fonts are not promised. If an imported construct cannot be preserved safely by the pinned engine, allow only original-byte download or reject, as specified in [NATIVE_FILES](features/NATIVE_FILES.md).
 
+### R21 — Open scores in the viewer
+
+Local and linked scores start in the viewer. Show the rendered score, filename, Open button, pencil and page navigation when needed. The pencil is keyboard accessible and opens the full editor without reloading the score, changing pages or losing zoom. Defer reading the first measure for the Inspector until the pencil is used. Score selection, mutation shortcuts and recovery settings are reserved for the editor, with recovery copies still available to restore from the landing screen. Restoring a recovery copy resumes an editing session. A successfully opened replacement score starts in the viewer, while a failed replacement preserves the current score and mode.
+
 ## Nonfunctional requirements
 
 | ID  | Constraint                                                                                             | Verification                                                              |

@@ -1,10 +1,10 @@
 # MuseScore Web
 
-A minimal local browser editor for MuseScore 4 scores, powered by the native MuseScore WebAssembly engine.
+A browser viewer and editor for local MuseScore 4 scores, powered by the native MuseScore WebAssembly engine.
 
-**Open the editor: [musescore.lab.justinbornais.ca](https://musescore.lab.justinbornais.ca/)**
+**Open MuseScore Web: [musescore.lab.justinbornais.ca](https://musescore.lab.justinbornais.ca/)**
 
-Drop or choose an `.mscz` or `.mscx` file. Select notation on the page or through the event list, apply changes in the Inspector, and download the edited native score. The editor supports pitch and duration changes, chord tones, rests, chord symbols, lyrics, measure insertion/deletion, undo/redo, page navigation and zoom.
+Drop or choose an `.mscz` or `.mscx` file to read the sheet music. Select the pencil in the top right to open the editor on the same score. In the editor, select notation on the page or through the event list, apply changes in the Inspector, and download the edited native score. The editor supports pitch and duration changes, chord tones, rests, chord symbols, lyrics, measure insertion/deletion and undo/redo. Both views support page navigation and score zoom.
 
 Your score stays in the browser. Downloads are independently reopened and checked before being offered. Device recovery is optional and disabled by default; download your work to keep it. The original file remains available separately.
 
@@ -22,7 +22,7 @@ Generate links with `new URLSearchParams({ url: sourceUrl })`, especially when t
 
 ## Score gestures and shortcuts
 
-Select a note on the score or in the event list. Text fields keep their normal typing behavior.
+Use the pencil to enter the editor and select a note on the score or in the event list. Text fields keep their normal typing behavior.
 
 | Input                                 | Action                                                                                  |
 | ------------------------------------- | --------------------------------------------------------------------------------------- |
