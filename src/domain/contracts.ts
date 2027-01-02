@@ -42,6 +42,7 @@ export type Command =
       octave: number;
     }
   | { kind: 'shiftPitch'; noteId: string; semitones: -12 | -1 | 1 | 12 }
+  | { kind: 'transposeScore'; fifths: number }
   | { kind: 'dragPitch'; noteId: string; steps: number }
   | {
       kind: 'setArticulation';
@@ -313,6 +314,8 @@ function pitch(value: Record<string, unknown>): boolean {
 function validCommand(value: unknown): value is Command {
   if (!record(value) || typeof value.kind !== 'string') return false;
   switch (value.kind) {
+    case 'transposeScore':
+      return exactKeys(value, ['kind', 'fifths']) && integer(value.fifths, -7, 7);
     case 'setPitch':
       return (
         exactKeys(value, ['kind', 'noteId', 'step', 'alter', 'octave']) &&

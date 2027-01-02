@@ -6,6 +6,8 @@ A browser viewer and editor for local MuseScore 4 scores, powered by the native 
 
 Drop or choose an `.mscz` or `.mscx` file to read the sheet music. Select the pencil in the top right to open the editor on the same score. In the editor, select notation on the page or through the event list, apply changes in the Inspector, and download the edited native score. The editor supports pitch and duration changes, chord tones, rests, chord symbols, lyrics, measure insertion/deletion and undo/redo. Both views support page navigation and score zoom.
 
+In the viewer, **Transpose** sets the opening concert key signature and shifts the notes, chord symbols and later key changes together. Choose the spelling you want, such as E♭ major / C minor for three flats. Choose **Original key** to restore the source view. The pencil carries the transposition into the editor as one undoable edit. Scores with microtonal notes, fretboard diagrams, custom or atonal signatures, or conflicting opening concert signatures can still be viewed in their original key.
+
 Your score stays in the browser. Downloads are independently reopened and checked before being offered. Device recovery is optional and disabled by default; download your work to keep it. The original file remains available separately.
 
 ## Open a score from a link

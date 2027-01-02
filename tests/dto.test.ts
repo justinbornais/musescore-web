@@ -6,6 +6,7 @@ const capabilities = Object.fromEntries(
     'setPitch',
     'shiftPitch',
     'dragPitch',
+    'transposeScore',
     'setArticulation',
     'setSlur',
     'setDuration',

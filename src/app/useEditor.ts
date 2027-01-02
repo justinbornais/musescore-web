@@ -17,6 +17,7 @@ export function useEditor() {
     [layout, setLayout] = useState<LayoutSummary | null>(null),
     [measure, setMeasure] = useState<MeasureView | null>(null);
   const [page, setPage] = useState(0),
+    [viewerKey, setViewerKey] = useState<number | null>(null),
     [svg, setSvg] = useState(''),
     [selected, setSelected] = useState<string | null>(null);
   const active = useRef<EngineClient | null>(null),
@@ -28,6 +29,7 @@ export function useEditor() {
     opening = useRef<string | null>(null),
     mounted = useRef(true);
   const dirty =
+    measure !== null &&
     workspace.document.status === 'ready' &&
     workspace.document.contentToken !== workspace.document.cleanToken;
 
@@ -114,7 +116,14 @@ export function useEditor() {
     });
   };
 
-  const open = async (file: File, mode: 'view' | 'edit' = 'view') => {
+  const open = async (
+    file: File,
+    {
+      edit = false,
+      fifths = null,
+      pageIndex = 0,
+    }: { edit?: boolean; fifths?: number | null; pageIndex?: number } = {},
+  ) => {
     if (locked.current) return;
     if (dirty && !window.confirm('Discard edits that have not been downloaded?')) return;
     if (file.size > 20 * 1024 * 1024) {
@@ -144,17 +153,31 @@ export function useEditor() {
         },
         {},
       );
+      const cleanToken = result.result.snapshot.contentToken;
+      let state = result.result.snapshot;
+      let revision = result.revision;
+      if (fifths !== null) {
+        await rpc(
+          client,
+          'execute',
+          { command: { kind: 'transposeScore', fifths } },
+          { expectedRevision: revision },
+        );
+        const transposed = await rpc(client, 'snapshot', {}, {});
+        state = transposed.result;
+        revision = transposed.revision;
+      }
       const geometry = await rpc(client, 'layout', {}, {});
+      const chosenPage = Math.max(0, Math.min(pageIndex, geometry.result.pages.length - 1));
       const image = await rpc(
         client,
         'renderPage',
-        { page: 0, layoutRevision: geometry.result.layoutRevision },
+        { page: chosenPage, layoutRevision: geometry.result.layoutRevision },
         {},
       );
-      const firstId = result.result.snapshot.score.measureIds[0];
+      const firstId = state.score.measureIds[0];
       if (!firstId) throw new Error('No measures');
-      const detail =
-        mode === 'edit' ? await rpc(client, 'queryMeasure', { measureId: firstId }, {}) : null;
+      const detail = edit ? await rpc(client, 'queryMeasure', { measureId: firstId }, {}) : null;
       if (opening.current !== operationId) return;
       const previous = active.current;
       active.current = client;
@@ -162,11 +185,10 @@ export function useEditor() {
       setCrashed(false);
       candidate.current = null;
       previous?.dispose();
-      const state = result.result.snapshot;
       session.current = {
-        revision: 0,
+        revision,
         measureIndex: 0,
-        page: 0,
+        page: chosenPage,
         token: state.contentToken,
         filename: file.name,
       };
@@ -174,7 +196,8 @@ export function useEditor() {
       setLayout(geometry.result);
       setSvg(image.result.svg);
       setMeasure(detail?.result ?? null);
-      setPage(0);
+      setPage(chosenPage);
+      setViewerKey(fifths);
       setSelected(null);
       setHits([]);
       dispatch({
@@ -184,9 +207,9 @@ export function useEditor() {
           status: 'ready',
           sessionId: client.sessionId,
           filename: file.name,
-          revision: 0,
+          revision,
           contentToken: state.contentToken,
-          cleanToken: state.contentToken,
+          cleanToken,
         },
       });
       if (result.result.summary.warnings.length) setError(result.result.summary.warnings.join(' '));
@@ -195,7 +218,11 @@ export function useEditor() {
       client.dispose();
       if (opening.current === operationId) {
         setError(
-          cause instanceof EngineClientError ? cause.message : 'This score could not be opened.',
+          fifths !== null && cause instanceof EngineClientError && cause.code === 'UNSAFE_EDIT'
+            ? 'This score cannot be safely transposed to the selected key.'
+            : cause instanceof EngineClientError
+              ? cause.message
+              : 'This score could not be opened.',
         );
         dispatch({
           type: 'failOperation',
@@ -215,6 +242,11 @@ export function useEditor() {
         setBusy(false);
       }
     }
+  };
+  const chooseViewerKey = async (fifths: number | null) => {
+    if (!original.current || measure || fifths === viewerKey) return;
+    // Every preview starts from the input so key changes cannot stack or change octave.
+    await open(original.current, { fifths, pageIndex: session.current.page });
   };
   const cancelOpen = () => {
     opening.current = null;
@@ -464,7 +496,7 @@ export function useEditor() {
     dispatch({ type: 'closeDocument' });
   };
   const restoreRecovery = async (file: File) => {
-    if (await open(file, 'edit')) {
+    if (await open(file, { edit: true })) {
       const client = active.current;
       if (!client) return;
       dispatch({
@@ -494,6 +526,8 @@ export function useEditor() {
     layout,
     measure,
     page,
+    viewerKey,
+    chooseViewerKey,
     svg,
     selected,
     hits,

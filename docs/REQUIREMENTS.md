@@ -63,6 +63,10 @@ Preservation means semantic native objects/styles and certified resource payload
 
 Local and linked scores start in the viewer. Show the rendered score, filename, Open button, pencil and page navigation when needed. The pencil is keyboard accessible and opens the full editor without reloading the score, changing pages or losing zoom. Defer reading the first measure for the Inspector until the pencil is used. Score selection, mutation shortcuts and recovery settings are reserved for the editor, with recovery copies still available to restore from the landing screen. Restoring a recovery copy resumes an editing session. A successfully opened replacement score starts in the viewer, while a failed replacement preserves the current score and mode.
 
+### R22 — Transpose in the viewer
+
+The viewer offers Original key and the 15 standard concert signatures, labeled with their major and relative minor keys. Transposition keeps the original mode and shifts notes, chord symbols including slash basses, and later key changes by the same native interval. Preserve enharmonic spelling for the chosen signature. Each selection starts from the original score and keeps the viewed page when available. If the transform fails, keep the last rendered score and selected key. The pencil carries a successful preview into the editor with native Undo.
+
 ## Nonfunctional requirements
 
 | ID  | Constraint                                                                                             | Verification                                                              |

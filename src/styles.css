@@ -157,6 +157,9 @@ footer {
   background: white;
   border-bottom: 1px solid var(--border);
 }
+.page-tools .transpose-control {
+  margin: 0;
+}
 .page-scroll {
   overflow: auto;
   padding: 24px;

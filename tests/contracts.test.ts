@@ -180,4 +180,20 @@ describe('engine protocol validation', () => {
     expect(validMethodParams('hitTest', { page: 0, x: 1.5, y: 2, layoutRevision: 4 })).toBe(true);
     expect(validMethodParams('hitTest', { page: -1, x: 1.5, y: 2, layoutRevision: 4 })).toBe(false);
   });
+
+  it('only accepts the 15 standard signed key signatures for score transposition', () => {
+    for (const fifths of [-7, -3, 0, 7]) {
+      expect(validMethodParams('execute', { command: { kind: 'transposeScore', fifths } })).toBe(
+        true,
+      );
+    }
+    for (const fifths of [-8, 8, 0.5, '-3', null]) {
+      expect(validMethodParams('execute', { command: { kind: 'transposeScore', fifths } })).toBe(
+        false,
+      );
+    }
+    expect(
+      validMethodParams('execute', { command: { kind: 'transposeScore', fifths: -3, step: 'D#' } }),
+    ).toBe(false);
+  });
 });

@@ -204,6 +204,7 @@ export function isCapabilities(value: unknown): value is Capabilities {
     [
       'setPitch',
       'shiftPitch',
+      'transposeScore',
       'dragPitch',
       'setArticulation',
       'setSlur',

@@ -74,11 +74,11 @@ test('viewer navigates pages and keeps the current page when editing starts', as
     mimeType: 'application/xml',
     buffer: Buffer.from(twoPages),
   });
-  await expect(page.getByRole('navigation', { name: 'Pages', exact: true })).toContainText(
+  await expect(page.getByRole('navigation', { name: 'Score view', exact: true })).toContainText(
     'Page 1 of 2',
   );
   await page.getByRole('button', { name: 'Next page', exact: true }).click();
-  await expect(page.getByRole('navigation', { name: 'Pages', exact: true })).toContainText(
+  await expect(page.getByRole('navigation', { name: 'Score view', exact: true })).toContainText(
     'Page 2 of 2',
   );
   await page.getByRole('button', { name: 'Edit score', exact: true }).click();

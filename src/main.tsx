@@ -9,6 +9,25 @@ import { articulationKeys, durationChoice, durationKeys, editingText } from './a
 import type { Command } from './domain/contracts';
 import './styles.css';
 
+// Ordered by the signed number of fifths in a MuseScore key signature.
+const keySignatures = [
+  'C♭ major / A♭ minor',
+  'G♭ major / E♭ minor',
+  'D♭ major / B♭ minor',
+  'A♭ major / F minor',
+  'E♭ major / C minor',
+  'B♭ major / G minor',
+  'F major / D minor',
+  'C major / A minor',
+  'G major / E minor',
+  'D major / B minor',
+  'A major / F♯ minor',
+  'E major / C♯ minor',
+  'B major / G♯ minor',
+  'F♯ major / D♯ minor',
+  'C♯ major / A♯ minor',
+];
+
 export function App() {
   const editor = useEditor();
   const linked = useScoreUrl(editor.ready, editor.open);
@@ -323,43 +342,68 @@ export function App() {
       {snapshot && layout && pageSize && (
         <div className={editing ? 'editor-grid' : 'viewer'}>
           <section className="score-area" aria-label="Score viewport">
-            {(editing || layout.pages.length > 1) && (
-              <nav className="page-tools" aria-label={editing ? 'Page and zoom' : 'Pages'}>
-                <button
-                  disabled={busy || editor.crashed || page === 0}
-                  onClick={() => {
-                    if (discardDraft()) void editor.choosePage(page - 1);
-                  }}
-                >
-                  Previous page
-                </button>
-                <span>
-                  Page {page + 1} of {layout.pages.length}
-                </span>
-                <button
-                  disabled={busy || editor.crashed || page + 1 === layout.pages.length}
-                  onClick={() => {
-                    if (discardDraft()) void editor.choosePage(page + 1);
-                  }}
-                >
-                  Next page
-                </button>
-                {editing && (
-                  <label>
-                    Zoom
-                    <select value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
-                      {[...new Set([50, 75, 100, 125, 150, 200, zoom])]
-                        .sort((a, b) => a - b)
-                        .map((value) => (
-                          <option key={value} value={value}>
-                            {value}%
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                )}
-              </nav>
-            )}
+            <nav className="page-tools" aria-label={editing ? 'Page and zoom' : 'Score view'}>
+              {(editing || layout.pages.length > 1) && (
+                <>
+                  <button
+                    disabled={busy || editor.crashed || page === 0}
+                    onClick={() => {
+                      if (discardDraft()) void editor.choosePage(page - 1);
+                    }}
+                  >
+                    Previous page
+                  </button>
+                  <span>
+                    Page {page + 1} of {layout.pages.length}
+                  </span>
+                  <button
+                    disabled={busy || editor.crashed || page + 1 === layout.pages.length}
+                    onClick={() => {
+                      if (discardDraft()) void editor.choosePage(page + 1);
+                    }}
+                  >
+                    Next page
+                  </button>
+                </>
+              )}
+              {editing ? (
+                <label>
+                  Zoom
+                  <select value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
+                    {[...new Set([50, 75, 100, 125, 150, 200, zoom])]
+                      .sort((a, b) => a - b)
+                      .map((value) => (
+                        <option key={value} value={value}>
+                          {value}%
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              ) : (
+                <label className="transpose-control">
+                  Transpose
+                  <select
+                    value={editor.viewerKey ?? ''}
+                    disabled={
+                      busy || editor.crashed || !snapshot.capabilities.transposeScore.allowed
+                    }
+                    title={snapshot.capabilities.transposeScore.explanation}
+                    onChange={(event) =>
+                      void editor.chooseViewerKey(
+                        event.target.value === '' ? null : Number(event.target.value),
+                      )
+                    }
+                  >
+                    <option value="">Original key</option>
+                    {keySignatures.map((label, index) => (
+                      <option key={label} value={index - 7}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </nav>
             <div className="page-scroll" ref={viewport}>
               <div ref={content} style={{ width: `${zoom}%`, minWidth: 280 }}>
                 <ScorePage
