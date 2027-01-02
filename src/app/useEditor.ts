@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { Command, FileFormat } from '../domain/contracts';
-import type { LayoutSummary, MeasureView, Snapshot, NoteView } from '../domain/dto';
+import type { CommandResult, LayoutSummary, MeasureView, Snapshot, NoteView } from '../domain/dto';
 import { initialWorkspaceState, reduceWorkspace } from '../domain/state';
 import { createEngineClient, rpc } from '../engine/client';
-import { type EngineClient, EngineClientError } from '../engine/EngineClient';
+import { type ClientResult, type EngineClient, EngineClientError } from '../engine/EngineClient';
+import { PageCache } from './PageCache';
 
 export function useEditor() {
   const [workspace, dispatch] = useReducer(reduceWorkspace, initialWorkspaceState);
@@ -13,6 +14,7 @@ export function useEditor() {
     [error, setError] = useState('');
   const [crashed, setCrashed] = useState(false);
   const original = useRef<File | null>(null);
+  const [pages] = useState(() => new PageCache());
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null),
     [layout, setLayout] = useState<LayoutSummary | null>(null),
     [measure, setMeasure] = useState<MeasureView | null>(null);
@@ -60,8 +62,9 @@ export function useEditor() {
       active.current?.dispose();
       available.current?.dispose();
       candidate.current?.dispose();
+      pages.clear();
     };
-  }, [initialize]);
+  }, [initialize, pages]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -74,45 +77,59 @@ export function useEditor() {
 
   const refresh = async (
     client: EngineClient,
+    { result: mutation, revision }: ClientResult<CommandResult>,
     measureIndex = session.current.measureIndex,
     pageIndex = session.current.page,
   ) => {
-    const state = await rpc(client, 'snapshot', {}, {});
+    if (!snapshot || active.current !== client) return;
+    // The bridge invalidates every measure ID on mutation. Commands leave the
+    // title, instruments and staves intact. Export still requests a fresh audit.
+    const { title, parts, staves } = snapshot.score;
+    const measureIds = mutation.changedMeasureIds;
+    const state: Snapshot = {
+      score: { title, parts, staves, measureIds },
+      selection: mutation.selection,
+      canUndo: mutation.canUndo,
+      canRedo: mutation.canRedo,
+      contentToken: mutation.contentToken,
+      capabilities: mutation.capabilities,
+    };
     const geometry = await rpc(client, 'layout', {}, {});
     const chosenPage = Math.max(0, Math.min(pageIndex, geometry.result.pages.length - 1));
-    const image = await rpc(
-      client,
-      'renderPage',
-      { page: chosenPage, layoutRevision: geometry.result.layoutRevision },
-      {},
-    );
-    const chosenMeasure = Math.max(
-      0,
-      Math.min(measureIndex, state.result.score.measureIds.length - 1),
-    );
-    const measureId = state.result.score.measureIds[chosenMeasure];
+    const chosenMeasure = Math.max(0, Math.min(measureIndex, measureIds.length - 1));
+    const measureId = measureIds[chosenMeasure];
     if (!measureId) throw new Error('Measure missing');
-    const detail = await rpc(client, 'queryMeasure', { measureId }, {});
+    const [image, detail] = await Promise.all([
+      rpc(
+        client,
+        'renderPage',
+        { page: chosenPage, layoutRevision: geometry.result.layoutRevision },
+        {},
+      ),
+      rpc(client, 'queryMeasure', { measureId }, {}),
+    ]);
     if (active.current !== client) return;
     session.current = {
       ...session.current,
-      revision: state.revision,
+      revision,
       measureIndex: chosenMeasure,
       page: chosenPage,
-      token: state.result.contentToken,
+      token: state.contentToken,
     };
-    setSnapshot(state.result);
+    setSnapshot(state);
     setLayout(geometry.result);
+    pages.clear();
+    pages.set(chosenPage, image.result.svg);
     setSvg(image.result.svg);
     setMeasure(detail.result);
     setPage(chosenPage);
-    setSelected(state.result.selection?.id ?? null);
+    setSelected(state.selection?.id ?? null);
     setHits([]);
     dispatch({
       type: 'contentChanged',
       sessionId: client.sessionId,
-      revision: state.revision,
-      contentToken: state.result.contentToken,
+      revision,
+      contentToken: state.contentToken,
     });
   };
 
@@ -194,6 +211,8 @@ export function useEditor() {
       };
       setSnapshot(state);
       setLayout(geometry.result);
+      pages.clear();
+      pages.set(chosenPage, image.result.svg);
       setSvg(image.result.svg);
       setMeasure(detail?.result ?? null);
       setPage(chosenPage);
@@ -281,13 +300,27 @@ export function useEditor() {
   };
   const execute = (command: Command) =>
     run(async (client) => {
-      await rpc(client, 'execute', { command }, { expectedRevision: session.current.revision });
-      await refresh(client);
+      const response = await rpc(
+        client,
+        'execute',
+        { command },
+        { expectedRevision: session.current.revision },
+      );
+      if (response.result.changed) await refresh(client, response);
+      else {
+        setSelected(response.result.selection?.id ?? null);
+        setHits([]);
+      }
     });
   const history = (method: 'undo' | 'redo') =>
     run(async (client) => {
-      await rpc(client, method, {}, { expectedRevision: session.current.revision });
-      await refresh(client);
+      const response = await rpc(
+        client,
+        method,
+        {},
+        { expectedRevision: session.current.revision },
+      );
+      await refresh(client, response);
     });
   const chooseMeasure = (index: number) =>
     run(async (client) => {
@@ -304,16 +337,21 @@ export function useEditor() {
   const choosePage = (index: number) =>
     run(async (client) => {
       if (!layout) return;
-      const result = await rpc(
-        client,
-        'renderPage',
-        { page: index, layoutRevision: layout.layoutRevision },
-        {},
-      );
+      let rendered = pages.get(index);
+      if (rendered === undefined) {
+        const result = await rpc(
+          client,
+          'renderPage',
+          { page: index, layoutRevision: layout.layoutRevision },
+          {},
+        );
+        rendered = result.result.svg;
+      }
       if (active.current === client) {
+        pages.set(index, rendered);
         session.current.page = index;
         setPage(index);
-        setSvg(result.result.svg);
+        setSvg(rendered);
         setSelected(null);
         setHits([]);
       }
@@ -439,8 +477,10 @@ export function useEditor() {
         const left = current.result.score.measureIds[index],
           right = reopened.result.snapshot.score.measureIds[index];
         if (!left || !right) throw new Error('Export measure missing');
-        const expected = await rpc(client, 'queryMeasure', { measureId: left }, {}),
-          actual = await rpc(validation, 'queryMeasure', { measureId: right }, {});
+        const [expected, actual] = await Promise.all([
+          rpc(client, 'queryMeasure', { measureId: left }, {}),
+          rpc(validation, 'queryMeasure', { measureId: right }, {}),
+        ]);
         if (semantic(expected.result) !== semantic(actual.result))
           throw new Error('Export changed score semantics');
       }
@@ -491,6 +531,7 @@ export function useEditor() {
     setCrashed(false);
     setSnapshot(null);
     setMeasure(null);
+    pages.clear();
     setSvg('');
     setLayout(null);
     dispatch({ type: 'closeDocument' });
