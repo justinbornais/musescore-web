@@ -32,6 +32,15 @@ foreach ($patch in $compatibilityPatches) {
     }
 }
 [IO.File]::WriteAllText($webCmake, $webCmakeText)
+$engravingModule = Join-Path $projectRoot 'engine\.upstream\src\engraving\engravingmodule.cpp'
+$engravingText = [IO.File]::ReadAllText($engravingModule)
+$eagerFontMetrics = '        m_engravingfonts->loadAllFonts();'
+$lazyFontMetrics = '        // The web worker already registers bundled Qt fonts in loadFonts(). Load SMuFL metrics on demand.'
+if ($engravingText.Contains($eagerFontMetrics)) {
+    [IO.File]::WriteAllText($engravingModule, $engravingText.Replace($eagerFontMetrics, $lazyFontMetrics))
+} elseif (-not $engravingText.Contains($lazyFontMetrics)) {
+    throw 'Pinned upstream engraving font initialization changed.'
+}
 $bridgeSource = Join-Path $projectRoot 'engine\bridge\project_bridge.inc'
 $undoHeader = Join-Path $projectRoot 'engine\.upstream\src\engraving\editing\undo.h'
 $undoText = [IO.File]::ReadAllText($undoHeader)
