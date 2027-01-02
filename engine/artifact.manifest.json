@@ -1,6 +1,6 @@
 {
   "manifestVersion": 1,
-  "buildId": "native-0dfe3ab6812df16db67d4f15",
+  "buildId": "native-6645aaa818da6029170e0bdc",
   "nativeBaseVersion": "4.7.5",
   "supportedSchemas": ["4.50", "4.70"],
   "development": false,
@@ -9,27 +9,27 @@
       "relativePath": "webmscore.lib.js",
       "bytes": 214759,
       "sha256": "e0ee9c8a33ac85fb8785b5b0cc24a8298dcec85bb1c546e1a8bfd8a136cf1b97",
-      "downloadUrl": "https://github.com/justinbornais/musescore-web/releases/download/engine-native-0dfe3ab6812df16db67d4f15/webmscore.lib.js"
+      "downloadUrl": "https://github.com/justinbornais/musescore-web/releases/download/engine-native-6645aaa818da6029170e0bdc/webmscore.lib.js"
     },
     {
       "relativePath": "webmscore.lib.wasm",
-      "bytes": 17598363,
-      "sha256": "82544ed01533643becad6b48dee65b50d6dcc0531fc4ebb2da084f8f0812571d",
-      "downloadUrl": "https://github.com/justinbornais/musescore-web/releases/download/engine-native-0dfe3ab6812df16db67d4f15/webmscore.lib.wasm"
+      "bytes": 17598625,
+      "sha256": "0062602980b8cf0d2311c1112ce5c5831cc5a20468e49ab465cd842d2c520332",
+      "downloadUrl": "https://github.com/justinbornais/musescore-web/releases/download/engine-native-6645aaa818da6029170e0bdc/webmscore.lib.wasm"
     },
     {
       "relativePath": "webmscore.lib.data",
       "bytes": 4220367,
       "sha256": "2a04f967582ac6e6b28dc508c11f6258aa3214c5fd66c30d36cf5bd782a74974",
-      "downloadUrl": "https://github.com/justinbornais/musescore-web/releases/download/engine-native-0dfe3ab6812df16db67d4f15/webmscore.lib.data"
+      "downloadUrl": "https://github.com/justinbornais/musescore-web/releases/download/engine-native-6645aaa818da6029170e0bdc/webmscore.lib.data"
     }
   ],
   "source": {
     "repository": "https://github.com/partitioncloud/webmscore",
     "commit": "4ced072818bb74f4b3d4e5a8bc28df88d1d67172",
     "project": "https://github.com/justinbornais/musescore-web",
-    "projectRevision": "86503505e616f01f661a37078ad554b2119db017",
-    "bridgeSha256": "f80b1a6936db6ee965165a89f17d8095ff15f68836822518c312d8f7e88e565c",
+    "projectRevision": "2f5c2faf37bdf26aab9db92a42146fbf2e97ea2c",
+    "bridgeSha256": "7623390852ae0c5b6dfd767d2defa3a1fb9292f671ce8b34600b7c5bf460200e",
     "qt": "6.10.2",
     "emscripten": "4.0.7",
     "qtWorker": {

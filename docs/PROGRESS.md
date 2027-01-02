@@ -4,6 +4,10 @@ Updated: 2027-01-01. This file records actual work; the roadmap is not a complet
 
 ## Current implemented state
 
+U07 viewer and editor performance: DONE. Published optimized native engine `native-6645aaa818da6029170e0bdc` from source commit `2f5c2fa` and verified the public asset sizes and SHA-256 hashes. Workers reuse verified engine assets and retain fewer score buffers. Page-local hit testing, bounded page reuse and smaller edit refreshes reduce repeat work. See [Performance](PERFORMANCE.md) for the before-and-after timings and benchmark command.
+
+U07 verification: the production build and `npm run check` passed with 91 unit tests and one optional private test skipped. Playwright reported 96 passed and eight optional private cases skipped across Chromium, Firefox, WebKit and Edge, with the existing Windows WebKit cookie expected failure.
+
 U06 viewer transposition: DONE. The viewer offers 15 standard concert signatures and Original key. The native engine transposes pitches, written spelling, signatures and chord symbols together. Previews load from the original file, preserve the viewed page when available and leave the last good view in place on rejection. Entering the editor from a preview retains one native Undo step for the transposition.
 
 U06 verification: Native source commit `8650350` and optimized artifact `native-0dfe3ab6812df16db67d4f15`. Published engine files match the signed-integer command implementation and the manifest's sizes and SHA-256 hashes. The production build and `npm run check` pass with 90 unit tests and one optional private test skipped. Playwright reports 96 passed and eight optional private cases skipped across Chromium, Firefox, WebKit and Edge, with the existing Windows WebKit cookie expected failure. The new browser cases verify E♭, A♭ and B♭ spelling, the transposed slash chord, opening and later signatures in exported MSCX, Undo, independent previews, and rejection without losing the current score.
