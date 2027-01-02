@@ -4,6 +4,10 @@ Updated: 2027-01-01. This file records actual work; the roadmap is not a complet
 
 ## Current implemented state
 
+U08 transpose latency: DONE. The native build loads engraving font metrics on demand and refreshes the fretboard summary once per range transpose. The benchmark measures key change to image decode in Chromium and reports times for individual worker requests. Median viewer latency was 431 to 324 ms at 100 measures, 507 to 400 ms at 500 measures, and 1,991 to 1,806 ms at 1,500 measures with 5,992 chord symbols. [Performance](PERFORMANCE.md) records the comparison and reproduction commands.
+
+U08 verification: `npm run engine:build`, `npm run build` and `npm run check` passed. The production browser suite passed 96 cases with eight optional private cases skipped and the existing Windows WebKit expected failure retained. Chromium rendered identical pixels with the previous and optimized engines across all eight bundled engraving fonts and a score with a fretboard summary, in the original key, E♭, F♯, and after restoring the original. The manifest pins release `engine-native-6b029b1b86a6d9ed6cefb93e` to native source commit `868715b`. All three public asset downloads matched the tested sizes and SHA-256 hashes.
+
 U07 viewer and editor performance: DONE. Published optimized native engine `native-6645aaa818da6029170e0bdc` from source commit `2f5c2fa` and verified the public asset sizes and SHA-256 hashes. Workers reuse verified engine assets and retain fewer score buffers. Page-local hit testing, bounded page reuse and smaller edit refreshes reduce repeat work. See [Performance](PERFORMANCE.md) for the before-and-after timings and benchmark command.
 
 U07 verification: the production build and `npm run check` passed with 91 unit tests and one optional private test skipped. Playwright reported 96 passed and eight optional private cases skipped across Chromium, Firefox, WebKit and Edge, with the existing Windows WebKit cookie expected failure.

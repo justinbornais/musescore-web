@@ -3,17 +3,20 @@ import { performance } from 'node:perf_hooks';
 import { chromium, expect } from '@playwright/test';
 import { preview } from 'vite';
 
-const [outDir = 'dist', runCount = '5'] = process.argv.slice(2);
+const [outDir = 'dist', runCount = '5', measureCount = '100', ...flags] = process.argv.slice(2);
+const measures = Number(measureCount);
+if (!Number.isInteger(measures) || measures < 100 || measures > 2000)
+  throw new Error('Choose a measure count from 100 to 2000.');
+const chordSymbols = flags.includes('--chords');
+const transposeOnly = flags.includes('--transpose-only');
 const basic = await readFile('tests/fixtures/authored/basic.mscx', 'utf8');
 // Repeat an authored measure with four quarter notes for a multi-page workload.
-const measure =
-  '<Measure><voice>' +
-  '<Chord><durationType>quarter</durationType><Note><pitch>60</pitch><tpc>14</tpc></Note></Chord>'.repeat(
-    4,
-  ) +
-  '</voice></Measure>';
+const beat =
+  (chordSymbols ? '<Harmony><root>14</root><base>18</base></Harmony>' : '') +
+  '<Chord><durationType>quarter</durationType><Note><pitch>60</pitch><tpc>14</tpc></Note></Chord>';
+const measure = '<Measure><voice>' + beat.repeat(4) + '</voice></Measure>';
 const xml = basic.replace(/(<\/voice><\/Measure>\s*<\/Staff>)/, (end) =>
-  end.replace('</Staff>', measure.repeat(98) + '</Staff>'),
+  end.replace('</Staff>', measure.repeat(measures - 2) + '</Staff>'),
 );
 const payload = { name: 'benchmark.mscx', mimeType: 'application/xml', buffer: Buffer.from(xml) };
 const server = await preview({ build: { outDir }, preview: { host: '127.0.0.1', port: 0 } });
@@ -30,6 +33,25 @@ try {
     const context = await browser.newContext({ acceptDownloads: true });
     try {
       const page = await context.newPage();
+      await page.addInitScript(() => {
+        const workerPost = Worker.prototype.postMessage;
+        window.transposeRequests = [];
+        Worker.prototype.postMessage = function (request, transfer) {
+          if (request?.requestId) {
+            const start = performance.now();
+            const listen = ({ data }) => {
+              if (data?.requestId !== request.requestId) return;
+              this.removeEventListener('message', listen);
+              window.transposeRequests.push([
+                request.method,
+                Math.round(performance.now() - start),
+              ]);
+            };
+            this.addEventListener('message', listen);
+          }
+          return workerPost.call(this, request, transfer);
+        };
+      });
       page.on('dialog', (dialog) => void dialog.accept());
       const sample = {};
       const priorAssetGets = assetGets;
@@ -57,12 +79,40 @@ try {
         await score();
       });
       const transpose = page.getByRole('combobox', { name: 'Transpose' });
-      await timed('transpose', () =>
-        updatedScore(async () => {
-          await transpose.selectOption('-3');
-          await expect(transpose).toHaveValue('-3');
-        }),
+      sample.transpose = await transpose.evaluate(async (control) => {
+        const image = document.querySelector('img');
+        if (!image) throw new Error('Missing rendered page');
+        const previous = image.src;
+        window.transposeRequests.length = 0;
+        return new Promise((resolve, reject) => {
+          const start = performance.now();
+          const observer = new MutationObserver(() => {
+            if (image.src === previous) return;
+            observer.disconnect();
+            clearTimeout(timeout);
+            image.decode().then(() => resolve(Math.round(performance.now() - start)), reject);
+          });
+          const timeout = setTimeout(() => {
+            observer.disconnect();
+            reject(new Error('Transpose did not render a new page'));
+          }, 15000);
+          observer.observe(image, { attributes: true, attributeFilter: ['src'] });
+          control.value = '-3';
+          control.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+      });
+      Object.assign(
+        sample,
+        await page.evaluate(() =>
+          Object.fromEntries(
+            window.transposeRequests.map(([method, duration]) => [`transpose_${method}`, duration]),
+          ),
+        ),
       );
+      if (transposeOnly) {
+        samples.push(sample);
+        continue;
+      }
       await updatedScore(() => button('Next page').click());
       await timed('revisitPage', () => updatedScore(() => button('Previous page').click()));
       await button('Edit score').click();
@@ -117,7 +167,11 @@ try {
     }),
   );
   console.log(
-    JSON.stringify({ chromium: browser.version(), measures: 100, samples, medians }, null, 2),
+    JSON.stringify(
+      { chromium: browser.version(), measures, chordSymbols, samples, medians },
+      null,
+      2,
+    ),
   );
 } finally {
   await browser?.close();
