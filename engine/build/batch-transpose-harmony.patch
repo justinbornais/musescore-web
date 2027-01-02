@@ -1,0 +1,55 @@
+diff --git a/src/engraving/editing/transpose.cpp b/src/engraving/editing/transpose.cpp
+index 3d575d86..242a0ca5 100644
+--- a/src/engraving/editing/transpose.cpp
++++ b/src/engraving/editing/transpose.cpp
+@@ -127,6 +127,7 @@ bool Transpose::transpose(Score* score, TransposeMode mode, TransposeDirection d
+                     transposeFretDiagram(toFretDiagram(fd), score, interval, mode, transposeInterval, trKeys, useDoubleSharpsFlats);
+                 } else {
+                     transposeHarmony(toHarmony(e), score, interval, mode, transposeInterval, trKeys, useDoubleSharpsFlats);
++                    score->rebuildFretBox();
+                 }
+             } else if (e->isFretDiagram() && transposeChordNames) {
+                 transposeFretDiagram(toFretDiagram(e), score, interval, mode, transposeInterval, trKeys, useDoubleSharpsFlats);
+@@ -199,6 +200,7 @@ bool Transpose::transpose(Score* score, TransposeMode mode, TransposeDirection d
+         s1 = s1->measure()->first();
+     }
+     Segment* s2 = selection.endSegment();
++    bool transposedHarmony = false;
+     for (Segment* segment = s1; segment && segment != s2; segment = segment->next1()) {
+         if (!segment->enabled()) {
+             continue;
+@@ -262,6 +264,7 @@ bool Transpose::transpose(Score* score, TransposeMode mode, TransposeDirection d
+
+                 if (e->isHarmony()) {
+                     transposeHarmony(toHarmony(e), score, interval, mode, transposeInterval, trKeys, useDoubleSharpsFlats);
++                    transposedHarmony = true;
+                 }
+
+                 if (e->isFretDiagram()) {
+@@ -270,6 +273,10 @@ bool Transpose::transpose(Score* score, TransposeMode mode, TransposeDirection d
+             }
+         }
+     }
++    if (transposedHarmony) {
++        // Rebuild the summary during the final layout. A single lookup is enough for the range.
++        score->rebuildFretBox();
++    }
+     //
+     // create missing key signatures
+     //
+@@ -559,7 +566,6 @@ void Transpose::transposeHarmony(Harmony* harmony, Score* score, Interval interv
+             undoTransposeHarmony(score, h, hInterval, useDoubleSharpsFlats);
+         }
+     }
+-    score->rebuildFretBox();
+ }
+
+ void Transpose::transposeFretDiagram(FretDiagram* diagram, Score* score, Interval interval, TransposeMode mode,
+@@ -569,6 +575,7 @@ void Transpose::transposeFretDiagram(FretDiagram* diagram, Score* score, Interva
+
+     if (harmony) {
+         transposeHarmony(harmony, score, interval, mode, transposeInterval, trKeys, useDoubleSharpsFlats);
++        score->rebuildFretBox();
+
+         std::vector<DiagramInfo> availableDiagrams = diagram->patternsFromHarmony(harmony->plainText());
+         if (availableDiagrams.empty()) {

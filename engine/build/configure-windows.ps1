@@ -41,6 +41,13 @@ if ($engravingText.Contains($eagerFontMetrics)) {
 } elseif (-not $engravingText.Contains($lazyFontMetrics)) {
     throw 'Pinned upstream engraving font initialization changed.'
 }
+$upstream = Join-Path $projectRoot 'engine\.upstream'
+$harmonyPatch = Join-Path $PSScriptRoot 'batch-transpose-harmony.patch'
+git -C $upstream apply --reverse --check $harmonyPatch 2>$null
+if ($LASTEXITCODE -ne 0) {
+    git -C $upstream apply $harmonyPatch
+    if ($LASTEXITCODE -ne 0) { throw 'Pinned upstream harmony transposition changed.' }
+}
 $bridgeSource = Join-Path $projectRoot 'engine\bridge\project_bridge.inc'
 $undoHeader = Join-Path $projectRoot 'engine\.upstream\src\engraving\editing\undo.h'
 $undoText = [IO.File]::ReadAllText($undoHeader)
