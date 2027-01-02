@@ -40,7 +40,7 @@ describe('native file admission and packaging', () => {
     expect(new TextDecoder().decode(gateway.originalBytes())).toBe(exercise);
     const copy = new Uint8Array(gateway.originalBytes());
     copy.fill(0);
-    expect(new TextDecoder().decode(gateway.nativeBytes())).toBe(exercise);
+    expect(gateway.readNative((bytes) => new TextDecoder().decode(bytes))).toBe(exercise);
     expect(gateway.schema).toBe('4.50');
   });
 

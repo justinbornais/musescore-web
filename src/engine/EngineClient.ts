@@ -167,7 +167,10 @@ export class EngineClient {
   private stopped: EngineClientError | null = null;
   private bufferedBytes = 0;
 
-  constructor(private readonly worker: WorkerPort) {
+  constructor(
+    private readonly worker: WorkerPort,
+    private readonly releaseResources?: () => void,
+  ) {
     this.sessionId = crypto.randomUUID();
     this.nonce = crypto.randomUUID();
     worker.addEventListener('message', this.onMessage);
@@ -395,5 +398,6 @@ export class EngineClient {
     this.bufferedBytes = 0;
     for (const item of pending) item.reject(error);
     this.worker.terminate();
+    this.releaseResources?.();
   }
 }

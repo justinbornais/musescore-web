@@ -348,23 +348,24 @@ export class FileGateway {
     readonly schema: string,
     readonly rootName: string,
     private readonly original: Uint8Array,
-    private readonly entries: Map<string, Uint8Array>,
+    readonly serializationSafe: boolean,
+    private readonly resources: Map<string, Uint8Array>,
   ) {}
 
-  static admit(name: string, input: ArrayBuffer): FileGateway {
+  static admit(name: string, input: ArrayBuffer, ownership: 'copy' | 'take' = 'copy'): FileGateway {
     // eslint-disable-next-line no-control-regex -- filenames must not contain path separators or controls.
     if (!name || [...name].length > 240 || /[\\/\x00-\x1f]/u.test(name))
       fail('INVALID_FILE', 'Choose a local score filename.');
     if (!input.byteLength || input.byteLength > INPUT_LIMITS.maxFileBytes)
       fail('DOCUMENT_LIMIT', 'Choose a score no larger than 20 MiB.');
-    const original = new Uint8Array(input.slice(0));
+    const original = new Uint8Array(ownership === 'take' ? input : input.slice(0));
     const format = name.toLowerCase().endsWith('.mscz')
       ? 'mscz'
       : name.toLowerCase().endsWith('.mscx')
         ? 'mscx'
         : fail('INVALID_FILE', 'Choose an MSCZ or MSCX score.');
     let rootName = 'score.mscx';
-    const entries = format === 'mscz' ? archive(original) : new Map([[rootName, original.slice()]]);
+    const entries = format === 'mscz' ? archive(original) : new Map([[rootName, original]]);
     if (format === 'mscz') {
       const container = entries.get('META-INF/container.xml');
       if (!container) return fail('INVALID_FILE', 'The score container manifest is missing.');
@@ -388,7 +389,12 @@ export class FileGateway {
         'This score schema is not supported by the current engine build.',
       );
     let decodedPixels = 0;
+    let serializationSafe = true;
+    const resources = new Map<string, Uint8Array>();
     for (const [path, bytes] of entries) {
+      const entryRole = role(path);
+      if (entryRole === 'unknown') serializationSafe = false;
+      else if (entryRole === 'opaque') resources.set(path, bytes);
       if (/\.(png|jpe?g)$/i.test(path)) {
         decodedPixels += imagePixels(bytes, path);
         if (decodedPixels * 4 > 64 * 1024 * 1024)
@@ -401,41 +407,46 @@ export class FileGateway {
     }
     for (const resource of metadata.imagePaths)
       if (!entries.has(resource)) fail('MISSING_RESOURCE', 'An embedded score image is missing.');
-    return new FileGateway(name, format, metadata.schema, rootName, original, entries);
+    return new FileGateway(
+      name,
+      format,
+      metadata.schema,
+      rootName,
+      original,
+      serializationSafe,
+      resources,
+    );
   }
 
-  get serializationSafe(): boolean {
-    return [...this.entries.keys()].every((name) => role(name) !== 'unknown');
-  }
   originalBytes(): ArrayBuffer {
     return this.original.slice().buffer;
   }
-  nativeBytes(): ArrayBuffer {
-    return this.originalBytes();
+  /** Synchronous consumer must read the view without mutating or retaining it. */
+  readNative<T>(consume: (bytes: Uint8Array) => T): T {
+    return consume(this.original);
   }
 
   packageExport(native: ArrayBuffer, format: FileFormat): ArrayBuffer {
     if (!this.serializationSafe)
       return fail('UNSAFE_EDIT', 'Unknown package content prevents safe edited export.');
-    const resources = [...this.entries].filter(([name]) => role(name) === 'opaque');
     if (format === 'mscx') {
-      if (resources.length)
+      if (this.resources.size)
         return fail('EXPORT_FAILED', 'Use MSCZ to preserve embedded resources.');
-      FileGateway.admit('validated.mscx', native);
+      FileGateway.admit('validated.mscx', native, 'take');
       return native.slice(0);
     }
     const emitted = archive(new Uint8Array(native));
-    for (const [name, bytes] of resources) {
+    for (const [name, bytes] of this.resources) {
       const existing = emitted.get(name);
       if (
         existing &&
         (existing.length !== bytes.length || existing.some((byte, index) => byte !== bytes[index]))
       )
         fail('EXPORT_FAILED', 'An embedded resource changed unexpectedly.');
-      emitted.set(name, bytes.slice());
+      emitted.set(name, bytes);
     }
     const result = zipSync(Object.fromEntries(emitted), { level: 6 });
-    FileGateway.admit('validated.mscz', result.buffer);
+    FileGateway.admit('validated.mscz', result.buffer, 'take');
     return result.buffer;
   }
 }

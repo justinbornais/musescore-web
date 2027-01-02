@@ -18,7 +18,12 @@ import {
 import { FileGateway, FileAdmissionError } from '../files/FileGateway';
 import { NativeAbi, NativeAbiFault } from './NativeAbi';
 import { DuplicateRequest, ReplayGuard } from './ReplayGuard';
-import { loadModule, type ArtifactManifest } from './WasmModuleLoader';
+import {
+  isEngineAssetSeed,
+  loadModule,
+  type ArtifactManifest,
+  type EngineAssetSeed,
+} from './WasmModuleLoader';
 
 interface Scope {
   location: Location;
@@ -37,6 +42,7 @@ let gateway: FileGateway | null = null,
   originalToken = '',
   poisoned = false;
 let queue = Promise.resolve();
+let engineCache: { port: MessagePort; seed: EngineAssetSeed | null } | null = null;
 const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 const envelope = (value: unknown): value is EngineResponse =>
   object(value) &&
@@ -90,9 +96,19 @@ async function execute(request: EngineRequest): Promise<unknown> {
         ...native.json('mw_info', [], [], resultGuards.initialize),
         buildId: manifest.buildId,
       };
+    const cache = engineCache;
+    engineCache = null;
     const loaded = await loadModule(
       new URL(`${import.meta.env.BASE_URL}engine/manifest.json`, scope.location.origin),
-    );
+      cache?.seed ?? null,
+      (seed) => {
+        try {
+          cache?.port.postMessage(seed);
+        } catch {
+          // A browser that cannot share the compiled module still uses the verified loader.
+        }
+      },
+    ).finally(() => cache?.port.close());
     native = new NativeAbi(loaded.module);
     manifest = loaded.manifest;
     const info = native.json('mw_info', [], [], resultGuards.initialize);
@@ -113,26 +129,32 @@ async function execute(request: EngineRequest): Promise<unknown> {
       !(params.bytes instanceof ArrayBuffer)
     )
       throw new Error('Invalid open lifecycle');
-    gateway = FileGateway.admit(params.name, params.bytes);
+    // The transport transferred this buffer. Admission keeps it as the immutable source.
+    gateway = FileGateway.admit(params.name, params.bytes, 'take');
     if (!manifest.supportedSchemas.includes(gateway.schema))
       throw new FileAdmissionError(
         'UNSUPPORTED_VERSION',
         'This score schema is not supported by this build.',
       );
-    const opened = native.json(
-      'mw_open',
-      [],
-      [
-        encode({ sessionId: request.sessionId, name: gateway.name, format: gateway.format }),
-        new Uint8Array(gateway.nativeBytes()),
-      ],
-      (value): value is { handle: number; snapshot: Snapshot } =>
-        object(value) &&
-        typeof value.handle === 'number' &&
-        Number.isInteger(value.handle) &&
-        value.handle > 0 &&
-        value.handle <= 0xffffffff &&
-        isSnapshot(value.snapshot),
+    const adapter = native;
+    const metadata = encode({
+      sessionId: request.sessionId,
+      name: gateway.name,
+      format: gateway.format,
+    });
+    const opened = gateway.readNative((bytes) =>
+      adapter.json(
+        'mw_open',
+        [],
+        [metadata, bytes],
+        (value): value is { handle: number; snapshot: Snapshot } =>
+          object(value) &&
+          typeof value.handle === 'number' &&
+          Number.isInteger(value.handle) &&
+          value.handle > 0 &&
+          value.handle <= 0xffffffff &&
+          isSnapshot(value.snapshot),
+      ),
     );
     handle = opened.handle;
     revision = 0;
@@ -220,6 +242,16 @@ async function execute(request: EngineRequest): Promise<unknown> {
 scope.onmessage = (event) => {
   // Capture each message before queueing; synchronous WASM is isolated in this worker.
   const input: unknown = event.data;
+  if (
+    !session &&
+    !engineCache &&
+    object(input) &&
+    input.type === 'engine-assets' &&
+    input.port instanceof MessagePort
+  ) {
+    engineCache = { port: input.port, seed: isEngineAssetSeed(input.seed) ? input.seed : null };
+    return;
+  }
   queue = queue
     .then(async () => {
       if (poisoned || !isEngineRequest(input)) {

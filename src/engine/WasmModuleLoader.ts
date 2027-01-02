@@ -11,8 +11,54 @@ export interface ArtifactManifest {
 export interface InitializedModule extends NativeModule {
   _init(argc: number, argv: number): void;
 }
+
+/** In-memory cache shared only with workers created by this app tab. No score state. */
+export interface EngineAssetSeed {
+  key: string;
+  compiled: WebAssembly.Module;
+  data: ArrayBuffer;
+}
+
+export function isEngineAssetSeed(value: unknown): value is EngineAssetSeed {
+  return (
+    object(value) &&
+    typeof value.key === 'string' &&
+    value.key.length <= 500 &&
+    value.compiled instanceof WebAssembly.Module &&
+    value.data instanceof ArrayBuffer
+  );
+}
+
+async function readVerified(url: URL, asset: ArtifactManifest['assets'][number]) {
+  const result = await fetch(url, { cache: 'force-cache' });
+  if (!result.ok || !result.body) throw new Error('Engine asset unavailable');
+  const reader = result.body.getReader();
+  const buffer = new ArrayBuffer(asset.bytes);
+  const data = new Uint8Array(buffer);
+  let offset = 0;
+  try {
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      if (next.value.length > data.length - offset) throw new Error('Engine asset size mismatch');
+      data.set(next.value, offset);
+      offset += next.value.length;
+    }
+  } finally {
+    await reader.cancel();
+  }
+  if (offset !== asset.bytes) throw new Error('Engine asset truncated');
+  const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+  if (digest !== asset.sha256) throw new Error('Engine asset checksum mismatch');
+  return buffer;
+}
+
 export async function loadModule(
   manifestUrl: URL,
+  cached: EngineAssetSeed | null,
+  remember: (assets: EngineAssetSeed) => void,
 ): Promise<{ module: InitializedModule; manifest: ArtifactManifest }> {
   const response = await fetch(manifestUrl);
   if (!response.ok) throw new Error('Engine manifest unavailable');
@@ -64,51 +110,44 @@ export async function loadModule(
     assets,
   };
   const base = new URL(`${manifest.buildId}/`, manifestUrl);
-  const resources = new Map<string, ArrayBuffer>();
-  for (const asset of assets) {
-    const result = await fetch(new URL(asset.relativePath, base), { cache: 'force-cache' });
-    if (!result.ok || !result.body) throw new Error('Engine asset unavailable');
-    const reader = result.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let count = 0;
-    try {
-      for (;;) {
-        const next = await reader.read();
-        if (next.done) break;
-        count += next.value.length;
-        if (count > asset.bytes) throw new Error('Engine asset size mismatch');
-        chunks.push(next.value);
-      }
-    } finally {
-      await reader.cancel();
-    }
-    if (count !== asset.bytes) throw new Error('Engine asset truncated');
-    const data = new Uint8Array(count);
-    let offset = 0;
-    for (const chunk of chunks) {
-      data.set(chunk, offset);
-      offset += chunk.length;
-    }
-    const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)), (byte) =>
-      byte.toString(16).padStart(2, '0'),
-    ).join('');
-    if (digest !== asset.sha256) throw new Error('Engine asset checksum mismatch');
-    resources.set(asset.relativePath, data.buffer);
-  }
+  const key = `${base.href}|${assets.map((asset) => `${asset.relativePath}:${asset.bytes}:${asset.sha256}`).join('|')}`;
+  const asset = (name: string) => {
+    const entry = assets.find((item) => item.relativePath === name);
+    if (!entry) throw new Error('Unexpected engine asset');
+    return entry;
+  };
+  const read = (name: string) => readVerified(new URL(name, base), asset(name));
+  const reuse = cached?.key === key && cached.data.byteLength === asset('webmscore.lib.data').bytes;
+  const [compiled, data] = await Promise.all([
+    reuse
+      ? cached.compiled
+      : read('webmscore.lib.wasm').then((bytes) => WebAssembly.compile(bytes)),
+    reuse ? cached.data : read('webmscore.lib.data'),
+    read('webmscore.lib.js'),
+  ]);
   const imported: unknown = await import(/* @vite-ignore */ new URL('webmscore.lib.js', base).href);
   if (!object(imported) || typeof imported.default !== 'function')
     throw new Error('Engine factory unavailable');
   const factory = imported.default as (options: Record<string, unknown>) => Promise<unknown>;
+  let preload: ArrayBuffer | null = data;
   const module: unknown = await factory({
-    wasmBinary: resources.get('webmscore.lib.wasm'),
-    getPreloadedPackage: () => resources.get('webmscore.lib.data'),
+    instantiateWasm: (
+      imports: WebAssembly.Imports,
+      receive: (instance: WebAssembly.Instance, module: WebAssembly.Module) => void,
+    ) => {
+      const instance = new WebAssembly.Instance(compiled, imports);
+      receive(instance, compiled);
+      return instance.exports;
+    },
+    getPreloadedPackage: () => preload,
     locateFile: (name: string) => {
-      if (!resources.has(name)) throw new Error('Unexpected engine asset');
+      asset(name);
       return new URL(name, base).href;
     },
     print: () => {},
     printErr: () => {},
   });
+  preload = null;
   if (
     !object(module) ||
     !(module.HEAPU8 instanceof Uint8Array) ||
@@ -127,5 +166,6 @@ export async function loadModule(
     throw new Error('Engine ABI mismatch');
   const initialized = module as unknown as InitializedModule;
   initialized._init(0, 0);
+  if (!reuse) remember({ key, compiled, data });
   return { module: initialized, manifest };
 }
