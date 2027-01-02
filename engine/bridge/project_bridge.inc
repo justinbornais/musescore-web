@@ -19,6 +19,7 @@
 #include "engraving/dom/staff.h"
 #include "engraving/dom/part.h"
 #include "engraving/dom/page.h"
+#include "engraving/dom/system.h"
 #include "engraving/dom/pitchspelling.h"
 #include "engraving/dom/accidental.h"
 #include "engraving/dom/articulation.h"
@@ -45,6 +46,7 @@ struct Context {
     std::vector<QString> tokens { "initial" };
     uint32_t nextToken = 0;
     size_t baselineBytes = 0;
+    QJsonObject summary;
     std::map<QString, EngravingItem*> ids;
     std::map<EngravingItem*, QString> reverse;
 };
@@ -121,7 +123,13 @@ static bool invariants() {
     }
     return true;
 }
-static QJsonObject scoreSummary();
+static QJsonArray measureIds() {
+    QJsonArray measures;
+    for (auto* measure = context->score->firstMeasure(); measure; measure = measure->nextMeasure()) {
+        measures.append(id(measure));
+    }
+    return measures;
+}
 static QJsonValue selection() {
     auto* item=context->score->getSelectedElement();
     if(!item || !(item->isNote()||item->isChordRest()||item->isHarmony()||item->isLyrics()))return QJsonValue::Null;
@@ -129,10 +137,11 @@ static QJsonValue selection() {
 }
 static void invalidate() {
     context->ids.clear(); context->reverse.clear();
+    context->summary = {};
     ++context->revision; ++context->layoutRevision;
 }
 static QJsonObject changed(bool didChange) {
-    return {{"changed", didChange}, {"contentToken", context->token}, {"changedMeasureIds", scoreSummary()["measureIds"]},
+    return {{"changed", didChange}, {"contentToken", context->token}, {"changedMeasureIds", didChange ? measureIds() : QJsonArray{}},
       {"selection", selection()}, {"canUndo", context->score->undoStack()->canUndo()},
       {"canRedo", context->score->undoStack()->canRedo()}, {"capabilities", capabilities()}};
 }
@@ -150,8 +159,8 @@ static QString styleSignature(Score* score) {
     for (int index = 0; index < int(Sid::STYLES); ++index) stream << canonicalStyleValue(score->style().styleV(Sid(index)).toQVariant());
     return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
 }
-static QString musicalSignature(Score* score) {
-    QByteArray bytes; QDataStream stream(&bytes,QIODevice::WriteOnly); stream << styleSignature(score);
+static QString musicalSignature(Score* score, const QString& style) {
+    QByteArray bytes; QDataStream stream(&bytes,QIODevice::WriteOnly); stream << style;
     auto duration=[&stream](const Fraction& value){const auto reduced=value.reduced();stream<<qint64(reduced.numerator())<<qint64(reduced.denominator());};
     for(auto* measure=score->firstMeasure();measure;measure=measure->nextMeasure()) {
         duration(measure->ticks());stream << qint64(measure->timesig().numerator()) << qint64(measure->timesig().denominator());
@@ -173,9 +182,12 @@ static QString musicalSignature(Score* score) {
     return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
 }
 static QJsonObject scoreSummary() {
-    QJsonArray measures, staves, parts, linked;
-    for(auto* excerpt:context->score->excerpts())linked.append(musicalSignature(excerpt->excerptScore()));
-    for (auto* measure = context->score->firstMeasure(); measure; measure = measure->nextMeasure()) measures.append(id(measure));
+    if (!context->summary.isEmpty()) return context->summary;
+    QJsonArray staves, parts, linked;
+    for (auto* excerpt : context->score->excerpts()) {
+        auto* score = excerpt->excerptScore();
+        linked.append(musicalSignature(score, styleSignature(score)));
+    }
     int index = 0;
     for (auto* part : context->score->parts()) {
         QJsonArray staffIds;
@@ -189,7 +201,10 @@ static QJsonObject scoreSummary() {
         }
         parts.append(QJsonObject{{"id", QString("part:%1").arg(parts.size())}, {"name", part->partName().toQString()}, {"staffIds", staffIds}});
     }
-    return {{"title", context->name}, {"parts", parts}, {"staves", staves}, {"measureIds", measures}, {"styleSignature",styleSignature(context->score)}, {"notationSignature",musicalSignature(context->score)}, {"linkedPartSignatures",linked}};
+    const auto style = styleSignature(context->score);
+    context->summary = {{"title", context->name}, {"parts", parts}, {"staves", staves}, {"measureIds", measureIds()},
+        {"styleSignature", style}, {"notationSignature", musicalSignature(context->score, style)}, {"linkedPartSignatures", linked}};
+    return context->summary;
 }
 static QJsonObject snapshot() {
     return {{"score", scoreSummary()}, {"selection", selection()}, {"canUndo", context->score->undoStack()->canUndo()},
@@ -626,7 +641,7 @@ EMSCRIPTEN_KEEPALIVE WasmResBytes mw_dispatch(uint32_t handle, const char* data,
         return mw::reply(request, mw::measureView(mu::engraving::toMeasure(entry->second)));
     }
     if (method == "layout" && params.isEmpty()) {
-        mw::context->score->setLayoutAll(); mw::context->score->update(); ++mw::context->layoutRevision;
+        // Load, edit commits and native Undo/Redo already update the page layout.
         QJsonArray pages; int index = 0;
         for (auto* page : mw::context->score->pages()) {
             const auto rectangle = page->pageBoundingRect();
@@ -648,16 +663,32 @@ EMSCRIPTEN_KEEPALIVE WasmResBytes mw_dispatch(uint32_t handle, const char* data,
     if (method == "hitTest" && mw::exact(params, {"page", "x", "y", "layoutRevision"})) {
         if (params["layoutRevision"] != mw::context->layoutRevision) return mw::error(request, "STALE_LAYOUT", "Refresh the page layout.");
         if (!mw::integer(params["page"], 0, int(mw::context->score->pages().size()) - 1) || !params["x"].isDouble() || !params["y"].isDouble()) return mw::error(request, "INVALID_REQUEST", "Invalid page point.");
+        using namespace mu::engraving;
+        auto* page = mw::context->score->pages()[params["page"].toInt()];
+        const double x = params["x"].toDouble(), y = params["y"].toDouble();
         QJsonArray candidates;
-        for (auto* measure = mw::context->score->firstMeasure(); measure; measure = measure->nextMeasure()) mw::measureView(measure);
-        for (const auto& [id, item] : mw::context->ids) {
-            const auto rectangle = mw::bounds(item);
-            if (rectangle["page"] != params["page"]) continue;
-            const double x = params["x"].toDouble(), y = params["y"].toDouble();
-            if (x >= rectangle["x"].toDouble() && x <= rectangle["x"].toDouble() + rectangle["width"].toDouble() &&
-                y >= rectangle["y"].toDouble() && y <= rectangle["y"].toDouble() + rectangle["height"].toDouble())
-                candidates.append(QJsonObject{{"id", id}, {"kind", QString::fromUtf8(item->typeName()).toLower()},
-                  {"measureId", item->findMeasure() ? mw::id(item->findMeasure()) : QString()}, {"label", QString::fromUtf8(item->typeName())}, {"bounds", rectangle}});
+        auto addHit = [&](EngravingItem* item, Measure* owner) {
+            if (!owner || owner->isMMRest()) return;
+            const auto r = item->pageBoundingRect();
+            if (x < r.x() || x > r.right() || y < r.y() || y > r.bottom()) return;
+            const auto label = QString::fromUtf8(item->typeName());
+            candidates.append(QJsonObject{{"id", mw::id(item)}, {"kind", label.toLower()},
+                {"measureId", mw::id(owner)}, {"label", label}, {"bounds", mw::bounds(item)}});
+        };
+        // Query the drawn page's spatial index and preserve bounding-box hit behavior.
+        for (auto* item : page->items(muse::RectF(x - .01, y - .01, .02, .02))) {
+            auto* event = item->isNote() ? toNote(item)->chord() : item->isChordRest() ? toChordRest(item) : nullptr;
+            if (event && event->segment() && event->segment()->element(event->track()) == event) {
+                addHit(item, event->findMeasure());
+            } else if (item->isHarmony() || item->isLyrics()) {
+                addHit(item, item->findMeasure());
+            }
+        }
+        // Measures are also selectable in their empty space.
+        for (auto* system : page->systems()) {
+            for (auto* item : system->measures()) {
+                if (item->isMeasure()) addHit(item, toMeasure(item));
+            }
         }
         return mw::reply(request, QJsonObject{{"layoutRevision", mw::context->layoutRevision}, {"candidates", candidates}});
     }
