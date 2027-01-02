@@ -15,6 +15,7 @@
 #include "engraving/dom/rest.h"
 #include "engraving/dom/lyrics.h"
 #include "engraving/dom/harmony.h"
+#include "engraving/dom/keysig.h"
 #include "engraving/dom/staff.h"
 #include "engraving/dom/part.h"
 #include "engraving/dom/page.h"
@@ -75,6 +76,7 @@ static QJsonObject capabilities(EngravingItem* target = nullptr) {
     if (!context->score->spanner().empty() || !context->score->excerpts().empty()) { commands["insertMeasures"] = denied(); commands["deleteMeasures"] = denied(); }
     if(!target)for(auto* measure=context->score->firstMeasure();measure;measure=measure->nextMeasure())if(measure->ticks()!=measure->timesig()||measure->repeatStart()||measure->repeatEnd()){commands["insertMeasures"]=denied();commands["deleteMeasures"]=denied();break;}
     commands["exportMscz"] = QJsonObject{{"allowed", true}}; commands["exportMscx"] = QJsonObject{{"allowed", true}};
+    commands["transposeScore"] = target ? denied() : QJsonObject{{"allowed", true}};
     return commands;
 }
 static bool safeEvent(ChordRest* event) {
@@ -306,6 +308,54 @@ static WasmRes error(const QJsonObject& request, const char* code, const char* m
       {"ok", false}, {"revision", context ? context->revision : 0},
       {"error", QJsonObject{{"code", code}, {"message", message}, {"retryable", false}}}});
 }
+
+static bool standardSignature(const KeySigEvent& signature) {
+    const auto fifths = int(signature.concertKey());
+    return !signature.custom() && !signature.isAtonal() && fifths >= -7 && fifths <= 7;
+}
+
+static bool hasMicrotonalNote(const Chord* chord) {
+    for (auto* note : chord->notes()) {
+        if (note->tuning() != 0.0 || Accidental::isMicrotonal(note->accidentalType())) return true;
+    }
+    for (auto* grace : chord->graceNotes()) {
+        if (hasMicrotonalNote(grace)) return true;
+    }
+    return false;
+}
+
+static const char* transposeRestriction(Score* score) {
+    const Fraction start(0, 1);
+    Key source = Key::INVALID;
+    for (auto* staff : score->staves()) {
+        if (!staff->isPitchedStaff(start)) continue;
+        const auto signature = staff->keySigEvent(start);
+        if (!standardSignature(signature) ||
+            (source != Key::INVALID && source != signature.concertKey())) {
+            return "Transposition requires a common opening concert key signature.";
+        }
+        source = signature.concertKey();
+    }
+    if (source == Key::INVALID) return "This score has no pitched staff at the start.";
+    for (auto* measure = score->firstMeasure(); measure; measure = measure->nextMeasure()) {
+        for (auto* segment = measure->first(); segment; segment = segment->next()) {
+            for (auto* item : segment->elist()) {
+                if (!item) continue;
+                if (item->isKeySig() && !standardSignature(toKeySig(item)->keySigEvent())) {
+                    return "Custom or atonal key signatures cannot be transposed.";
+                }
+                if (item->isChord() && hasMicrotonalNote(toChord(item))) {
+                    return "Microtonal notes cannot be transposed.";
+                }
+            }
+            for (auto* item : segment->annotations()) {
+                if (item->isFretDiagram()) return "Scores with fretboard diagrams cannot be transposed.";
+            }
+        }
+    }
+    return nullptr;
+}
+
 static WasmRes execute(const QJsonObject& request, const QJsonObject& command) {
     auto* score = context->score;
     while (size_t(mallinfo().uordblks) > context->baselineBytes + 56 * 1024 * 1024 && score->undoStack()->discardOldestApplied()) context->tokens.erase(context->tokens.begin());
@@ -319,7 +369,21 @@ static WasmRes execute(const QJsonObject& request, const QJsonObject& command) {
     ChordRest* event = item && item->isNote() ? toNote(item)->chord() : item && item->isChordRest() ? toChordRest(item) : nullptr;
     if (event && !safeEvent(event)) return error(request, "UNSAFE_EDIT", "This event has a protected native relation.");
     std::function<void()> apply;
-    if (kind == "setPitch" || kind == "shiftPitch" || kind == "dragPitch" || kind == "replaceRest" || kind == "addChordTone") {
+    bool applySucceeded = true;
+    if (kind == "transposeScore") {
+        if (!exact(command, {"kind", "fifths"}) || !integer(command["fifths"], -7, 7)) {
+            return error(request, "INVALID_REQUEST", "Choose a standard key signature.");
+        }
+        if (const auto* reason = transposeRestriction(score)) return error(request, "UNSAFE_EDIT", reason);
+        const auto target = static_cast<Key>(command["fifths"].toInt());
+        apply = [score, target, &applySucceeded] {
+            score->cmdSelectAll();
+            applySucceeded = score->selection().isRange() &&
+                Transpose::transpose(score, TransposeMode::TO_KEY, TransposeDirection::CLOSEST,
+                                     target, 0, true, true, true);
+            score->deselectAll();
+        };
+    } else if (kind == "setPitch" || kind == "shiftPitch" || kind == "dragPitch" || kind == "replaceRest" || kind == "addChordTone") {
         if (!event) return error(request, "INVALID_ELEMENT", "Select a note, chord or explicit rest.");
         int pitch = -1, tpc1 = TPC_INVALID, tpc2 = TPC_INVALID;
         const auto transpose = event->staff()->transpose(event->tick());
@@ -478,9 +542,10 @@ static WasmRes execute(const QJsonObject& request, const QJsonObject& command) {
     if(item&&!(selected&&selected->isNote()&&event&&toNote(selected)->chord()==event))score->select(item,SelectType::SINGLE,0);
     score->startCmd(muse::TranslatableString::untranslatable("Browser score edit"));
     apply();
-    if (!invariants() || size_t(mallinfo().uordblks) > context->baselineBytes + 64 * 1024 * 1024) {
+    if (!applySucceeded || !invariants() || size_t(mallinfo().uordblks) > context->baselineBytes + 64 * 1024 * 1024) {
         score->endCmd(true, true);
         if (!invariants()) return error(request, "ENGINE_CRASH", "Native rollback invariants failed.");
+        if (!applySucceeded) return error(request, "UNSAFE_EDIT", "The score cannot be transposed to that key within the supported pitch range.");
         return error(request, "UNSAFE_EDIT", "The edit was rolled back because it violated score invariants.");
     }
     score->endCmd(false, true);
